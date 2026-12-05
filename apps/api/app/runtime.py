@@ -1,10 +1,13 @@
 """PII-safe in-process runtime helpers for the public API."""
 
 import hashlib
+import statistics
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from decimal import Decimal
+
+from fastapi import Request
 
 from app.schemas import Bill
 
@@ -14,9 +17,24 @@ class Metrics:
     audits_total: int = 0
     cache_hits_total: int = 0
     stages_total: int = 0
+    latencies_ms: deque[float] = field(default_factory=lambda: deque(maxlen=500))
+    cost_cents_total: int = 0
 
-    def snapshot(self) -> dict[str, int]:
-        return {"audits_total": self.audits_total, "cache_hits_total": self.cache_hits_total, "stages_total": self.stages_total}
+    def observe_latency(self, milliseconds: float) -> None:
+        self.latencies_ms.append(milliseconds)
+
+    def snapshot(self) -> dict[str, float | int]:
+        values = sorted(self.latencies_ms)
+        p95 = values[max(0, int(len(values) * 0.95) - 1)] if values else 0.0
+        return {
+            "audits_total": self.audits_total,
+            "cache_hits_total": self.cache_hits_total,
+            "cache_hit_rate": round(self.cache_hits_total / self.audits_total, 4) if self.audits_total else 0.0,
+            "stages_total": self.stages_total,
+            "ttft_ms_p50": round(statistics.median(values), 2) if values else 0.0,
+            "latency_ms_p95": round(p95, 2),
+            "cost_cents_total": self.cost_cents_total,
+        }
 
 
 def cache_key(bill: Bill) -> str:
@@ -57,3 +75,20 @@ class RateLimiter:
             return False
         queue.append(now)
         return True
+
+
+@dataclass
+class AuditSession:
+    bill: Bill
+    expires_at: float
+
+    def expired(self) -> bool:
+        return time.monotonic() >= self.expires_at
+
+
+def client_ip(request: Request, trust_proxy_headers: bool) -> str:
+    if trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return request.client.host if request.client else "unknown"

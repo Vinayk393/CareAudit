@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from app.runtime import AuditCache, RateLimiter, cache_key
+from app.runtime import AuditCache, AuditSession, RateLimiter, cache_key
 from app.schemas import Bill, BillLineItem
 
 
@@ -20,3 +20,8 @@ def test_cache_returns_saved_value() -> None:
     cache = AuditCache()
     cache.put("key", {"result": "safe"})
     assert cache.get("key") == {"result": "safe"}
+
+
+def test_session_reports_expiry() -> None:
+    bill = Bill(line_items=(BillLineItem(line_number=1, code="99214"),), source_hash="f" * 64, extraction_complete=True)
+    assert AuditSession(bill=bill, expires_at=0).expired() is True

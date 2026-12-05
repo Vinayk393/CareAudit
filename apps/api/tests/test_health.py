@@ -15,3 +15,13 @@ def test_audit_creation_returns_confirmation_boundary() -> None:
     assert response.json()["stage"] == "awaiting_confirmation"
     assert "audit_id" in response.json()
 
+
+def test_expired_audit_returns_gone(monkeypatch: object) -> None:
+    from app.main import sessions
+    from app.runtime import AuditSession
+
+    response = TestClient(app).post("/audits", json={"redacted_text": "99214 1 $185.00 Office"})
+    audit_id = response.json()["audit_id"]
+    sessions[audit_id] = AuditSession(bill=sessions[audit_id].bill, expires_at=0)
+    assert TestClient(app).post(f"/audits/{audit_id}/confirm").status_code == 410
+
