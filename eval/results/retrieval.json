@@ -1,0 +1,18 @@
+{
+  "vector_only": {
+    "recall_at_1": 0.75,
+    "mrr": 0.833
+  },
+  "bm25_only": {
+    "recall_at_1": 1.0,
+    "mrr": 1.0
+  },
+  "hybrid": {
+    "recall_at_1": 1.0,
+    "mrr": 1.0
+  },
+  "hybrid_rerank": {
+    "recall_at_1": 1.0,
+    "mrr": 1.0
+  }
+}

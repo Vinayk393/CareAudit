@@ -32,3 +32,8 @@ Last checked: 2026-12-05.
 - Confirm the Gemini, Groq, Langfuse, Hugging Face, and Upstash free-tier terms immediately before enabling each service; this Phase 0 scaffold does not activate any of them.
 - In Phase 1, record each actual hospital MRF URL, its retrieval date, format, license/notice, and parser observations in `docs/DATA.md` before downloading.
 
+## Retrieval implementation
+
+- Phase 3 uses a 64-dimensional deterministic hash embedding by default, so CI and local use do not download a model or require a GPU. The vector column and retrieval interface are provider-neutral. Before deployment, set `EMBED_PROVIDER=bge` and benchmark `BAAI/bge-small-en-v1.5`; record its local/Render memory measurement here.
+- Exact code lookup is always a separate retrieval path. PostgreSQL full-text search, pgvector cosine search, and exact-code results are fused with reciprocal-rank fusion and then lexically reranked. This protects alphanumeric CPT/HCPCS queries that semantic retrieval alone commonly misses.
+

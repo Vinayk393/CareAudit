@@ -14,6 +14,10 @@ The repository contains only synthetic bill examples. Locally seeded public hosp
 
 Paste only a redacted bill. The deterministic extractor creates a SHA-256 source hash for correlation and never logs raw bill text. It always asks the person using CareAudit to confirm or correct extracted lines before any audit proceeds.
 
+## Retrieval verification
+
+After `make seed`, run `make index` to rebuild exact-code, PostgreSQL full-text, and pgvector retrieval indexes. Run `make eval-retrieval` for the deterministic code-query comparison; the output is written to `eval/results/retrieval.json` and `eval/results/retrieval.svg`.
+
 ## Data and licensing guardrails
 
 The repository will use only public CMS material and selected hospital-published records. CPT is owned by the AMA; CareAudit will not redistribute a full CPT set or long descriptors. Synthetic data only is committed.

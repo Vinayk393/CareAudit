@@ -40,3 +40,16 @@ CREATE TABLE IF NOT EXISTS ncci_ptp_edits (
   UNIQUE(code_1, code_2, effective_date, source_file, source_row)
 );
 CREATE INDEX IF NOT EXISTS ncci_ptp_pair_idx ON ncci_ptp_edits(code_1, code_2);
+
+CREATE TABLE IF NOT EXISTS retrieval_chunks (
+  id TEXT PRIMARY KEY,
+  source_kind TEXT NOT NULL,
+  source_ref TEXT NOT NULL,
+  code TEXT,
+  content TEXT NOT NULL,
+  search_vector TSVECTOR NOT NULL,
+  embedding VECTOR(64) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS retrieval_chunks_code_idx ON retrieval_chunks(code);
+CREATE INDEX IF NOT EXISTS retrieval_chunks_fts_idx ON retrieval_chunks USING GIN(search_vector);
+CREATE INDEX IF NOT EXISTS retrieval_chunks_embedding_idx ON retrieval_chunks USING ivfflat (embedding vector_cosine_ops) WITH (lists = 25);

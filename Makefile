@@ -27,3 +27,9 @@ eval-mock:
 schemas:
 	docker compose run --rm api python -m scripts.export_schemas
 
+index:
+	docker compose run --rm api python -m app.index
+
+eval-retrieval:
+	docker compose run --rm api python -m eval.retrieval
+
