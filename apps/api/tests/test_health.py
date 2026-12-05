@@ -44,3 +44,24 @@ def test_live_provider_is_not_called_without_processing_acknowledgement(monkeypa
     assert fake_provider.prompts == []
     assert "third-party processing was not acknowledged" in stream.text
 
+
+def test_live_prompt_excludes_synthetic_pii(monkeypatch) -> None:
+    from app import main
+    from app.llm import MockLLMClient
+    from app.runtime import DailyBudget
+
+    fake_provider = MockLLMClient()
+    monkeypatch.setattr(main, "llm_client", fake_provider)
+    monkeypatch.setattr(main, "daily_budget", DailyBudget(max_calls=5))
+    pii = "fake.patient@example.test 415-555-0199 123-45-6789 123456789"
+    client = TestClient(app)
+    created = client.post(
+        "/audits",
+        json={"redacted_text": f"99214 1 $185.00 Office {pii}", "acknowledged_third_party_processing": True},
+    )
+    response = client.post(f"/audits/{created.json()['audit_id']}/confirm")
+    assert response.status_code == 200
+    assert len(fake_provider.prompts) == 1
+    assert pii not in fake_provider.prompts[0]
+    assert "fake.patient" not in fake_provider.prompts[0]
+
