@@ -25,3 +25,8 @@ def test_expired_audit_returns_gone(monkeypatch: object) -> None:
     sessions[audit_id] = AuditSession(bill=sessions[audit_id].bill, expires_at=0)
     assert TestClient(app).post(f"/audits/{audit_id}/confirm").status_code == 410
 
+
+def test_content_length_limit_returns_413() -> None:
+    response = TestClient(app).post("/audits", content="x", headers={"content-length": "100001", "content-type": "application/json"})
+    assert response.status_code == 413
+

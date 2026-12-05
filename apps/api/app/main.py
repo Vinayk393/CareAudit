@@ -37,6 +37,15 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def content_length_limit(request: Request, call_next: object) -> object:
+    length = request.headers.get("content-length")
+    if length and int(length) > 100_000:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=413, content={"detail": "Request body is too large. Remove non-bill content and try again."})
+    return await call_next(request)  # type: ignore[misc]
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Return a deliberately PII-free health status."""
