@@ -27,6 +27,7 @@ limiter = RateLimiter()
 sessions: dict[str, AuditSession] = {}
 SESSION_TTL_SECONDS = 900
 TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"
+TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "1"))
 app = FastAPI(title="CareAudit API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -54,7 +55,7 @@ def sse(event: str, payload: dict[str, object]) -> str:
 
 @app.post("/audits")
 def create_audit(request: AuditRequest, http_request: Request) -> dict[str, object]:
-    identity = client_ip(http_request, TRUST_PROXY_HEADERS)
+    identity = client_ip(http_request, TRUST_PROXY_HEADERS, TRUSTED_PROXY_COUNT)
     if not limiter.allow(identity):
         raise HTTPException(status_code=429, detail="Please wait before starting another audit.")
     bill = extract_bill(request.redacted_text)

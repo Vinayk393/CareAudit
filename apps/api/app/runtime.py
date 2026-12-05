@@ -3,6 +3,7 @@
 import hashlib
 import statistics
 import time
+import ipaddress
 from datetime import UTC, datetime
 from collections import deque
 from dataclasses import dataclass, field
@@ -103,9 +104,17 @@ class AuditSession:
         return time.monotonic() >= self.expires_at
 
 
-def client_ip(request: Request, trust_proxy_headers: bool) -> str:
+def client_ip(request: Request, trust_proxy_headers: bool, trusted_proxy_count: int = 1) -> str:
     if trust_proxy_headers:
-        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        if forwarded:
-            return forwarded
+        cloudflare_ip = request.headers.get("cf-connecting-ip", "").strip()
+        try:
+            return str(ipaddress.ip_address(cloudflare_ip))
+        except ValueError:
+            forwarded = [value.strip() for value in request.headers.get("x-forwarded-for", "").split(",") if value.strip()]
+            if len(forwarded) > trusted_proxy_count:
+                candidate = forwarded[-(trusted_proxy_count + 1)]
+                try:
+                    return str(ipaddress.ip_address(candidate))
+                except ValueError:
+                    pass
     return request.client.host if request.client else "unknown"
