@@ -6,6 +6,20 @@ from dataclasses import dataclass
 import httpx
 
 
+# USD per million tokens; source/date are recorded in docs/DECISIONS.md.
+REFERENCE_RATES_USD_PER_MILLION = {
+    ("gemini", "gemini-2.5-flash"): (0.30, 2.50),
+    ("groq", "openai/gpt-oss-20b"): (0.17, 0.36),
+}
+
+
+def reference_cost_usd(response: "LLMResponse") -> float:
+    input_rate, output_rate = REFERENCE_RATES_USD_PER_MILLION.get(
+        (response.provider, response.model), (0.0, 0.0)
+    )
+    return (response.input_tokens * input_rate + response.output_tokens * output_rate) / 1_000_000
+
+
 class QuotaExceeded(Exception):
     """All configured providers rejected work because of quota or availability."""
 

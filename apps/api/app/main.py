@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent import audit_rules, draft_appeal, verify_codes
 from app.extraction import extract_bill
-from app.llm import LLMClient, QuotaExceeded
+from app.llm import LLMClient, QuotaExceeded, reference_cost_usd
 from app.privacy import normalized_prompt
 from app.runtime import AuditCache, AuditSession, DailyBudget, Metrics, RateLimiter, cache_key, client_ip
 
@@ -101,16 +101,22 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
 
     def events() -> Iterator[str]:
         started = time.monotonic()
+        last_stage = started
         yield sse("extracting", {"stage": "extracting"})
+        metric_store.observe_ttft((time.monotonic() - started) * 1000)
         yield sse("verifying", {"stage": "verifying"})
         verified = verify_codes({"bill": bill, "confirmed": True, "known_codes": {item.code for item in bill.line_items}})
         for finding in verified["findings"]:
             yield sse("finding", {"finding": finding.model_dump(mode="json")})
+        metric_store.observe_stage("verifying", (time.monotonic() - last_stage) * 1000)
+        last_stage = time.monotonic()
         yield sse("bundling", {"stage": "bundling"})
         yield sse("pricing", {"stage": "pricing"})
         audited = audit_rules({"bill": bill, **verified})
         for finding in audited["findings"]:
             yield sse("finding", {"finding": finding.model_dump(mode="json")})
+        metric_store.observe_stage("auditing", (time.monotonic() - last_stage) * 1000)
+        last_stage = time.monotonic()
         yield sse("drafting", {"stage": "drafting"})
         complete = draft_appeal(audited)
         demo_reason: str | None = None
@@ -122,8 +128,12 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
             try:
                 live_response = llm_client.draft(normalized_prompt(bill))
                 complete["draft"] = live_response.text
+                metric_store.input_tokens_total += live_response.input_tokens
+                metric_store.output_tokens_total += live_response.output_tokens
+                metric_store.cost_usd_total += reference_cost_usd(live_response)
             except QuotaExceeded:
                 demo_reason = "Live AI quota is unavailable; this is a canned demo audit."
+        metric_store.observe_stage("drafting", (time.monotonic() - last_stage) * 1000)
         if demo_reason:
             yield sse("demo_mode", {"demo_mode": True, "reason": demo_reason})
         key = cache_key(bill)

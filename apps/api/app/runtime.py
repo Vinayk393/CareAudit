@@ -20,10 +20,25 @@ class Metrics:
     cache_hits_total: int = 0
     stages_total: int = 0
     latencies_ms: deque[float] = field(default_factory=lambda: deque(maxlen=500))
-    cost_cents_total: int = 0
+    ttft_ms: deque[float] = field(default_factory=lambda: deque(maxlen=500))
+    stage_latencies_ms: dict[str, deque[float]] = field(default_factory=dict)
+    input_tokens_total: int = 0
+    output_tokens_total: int = 0
+    cost_usd_total: float = 0.0
 
     def observe_latency(self, milliseconds: float) -> None:
         self.latencies_ms.append(milliseconds)
+
+    def observe_ttft(self, milliseconds: float) -> None:
+        self.ttft_ms.append(milliseconds)
+
+    def observe_stage(self, stage: str, milliseconds: float) -> None:
+        self.stage_latencies_ms.setdefault(stage, deque(maxlen=500)).append(milliseconds)
+
+    @staticmethod
+    def _percentile(values: deque[float], percentile: float) -> float:
+        ordered = sorted(values)
+        return round(ordered[max(0, int(len(ordered) * percentile) - 1)], 2) if ordered else 0.0
 
     def snapshot(self) -> dict[str, float | int]:
         values = sorted(self.latencies_ms)
@@ -33,9 +48,19 @@ class Metrics:
             "cache_hits_total": self.cache_hits_total,
             "cache_hit_rate": round(self.cache_hits_total / self.audits_total, 4) if self.audits_total else 0.0,
             "stages_total": self.stages_total,
-            "ttft_ms_p50": round(statistics.median(values), 2) if values else 0.0,
+            "ttft_ms_p50": round(statistics.median(self.ttft_ms), 2) if self.ttft_ms else 0.0,
             "latency_ms_p95": round(p95, 2),
-            "cost_cents_total": self.cost_cents_total,
+            "input_tokens_total": self.input_tokens_total,
+            "output_tokens_total": self.output_tokens_total,
+            "cost_usd_total": round(self.cost_usd_total, 8),
+            **{
+                f"stage_{stage}_ms_p50": round(statistics.median(values), 2) if values else 0.0
+                for stage, values in self.stage_latencies_ms.items()
+            },
+            **{
+                f"stage_{stage}_ms_p95": self._percentile(values, 0.95)
+                for stage, values in self.stage_latencies_ms.items()
+            },
         }
 
 
