@@ -1,6 +1,7 @@
 from decimal import Decimal
+from datetime import UTC, datetime
 
-from app.runtime import AuditCache, AuditSession, RateLimiter, cache_key
+from app.runtime import AuditCache, AuditSession, DailyBudget, RateLimiter, cache_key
 from app.schemas import Bill, BillLineItem
 
 
@@ -25,3 +26,10 @@ def test_cache_returns_saved_value() -> None:
 def test_session_reports_expiry() -> None:
     bill = Bill(line_items=(BillLineItem(line_number=1, code="99214"),), source_hash="f" * 64, extraction_complete=True)
     assert AuditSession(bill=bill, expires_at=0).expired() is True
+
+
+def test_daily_budget_resets_on_next_utc_day() -> None:
+    budget = DailyBudget(max_calls=1)
+    assert budget.allow(datetime(2026, 1, 1, tzinfo=UTC)) is True
+    assert budget.allow(datetime(2026, 1, 1, tzinfo=UTC)) is False
+    assert budget.allow(datetime(2026, 1, 2, tzinfo=UTC)) is True

@@ -3,6 +3,7 @@
 import hashlib
 import statistics
 import time
+from datetime import UTC, datetime
 from collections import deque
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -74,6 +75,22 @@ class RateLimiter:
         if len(queue) >= self.limit:
             return False
         queue.append(now)
+        return True
+
+
+@dataclass
+class DailyBudget:
+    max_calls: int = 100
+    day: str = ""
+    calls: int = 0
+
+    def allow(self, now: datetime | None = None) -> bool:
+        current_day = (now or datetime.now(UTC)).date().isoformat()
+        if current_day != self.day:
+            self.day, self.calls = current_day, 0
+        if self.calls >= self.max_calls:
+            return False
+        self.calls += 1
         return True
 
 
