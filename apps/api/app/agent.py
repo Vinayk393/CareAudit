@@ -27,6 +27,8 @@ def extract(state: AuditState) -> AuditState:
 
 
 def verify_codes(state: AuditState) -> AuditState:
+    if not state.get("confirmed"):
+        raise ValueError("Bill-line confirmation is required before the audit can continue.")
     return {"stage": "verifying", "findings": find_code_questions(state["bill"], state.get("known_codes", set()))}
 
 

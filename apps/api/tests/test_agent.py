@@ -1,4 +1,6 @@
-from app.agent import build_graph
+import pytest
+
+from app.agent import build_graph, verify_codes
 from app.schemas import Bill, BillLineItem
 
 
@@ -9,3 +11,8 @@ def test_graph_pauses_after_extraction_for_confirmation() -> None:
         {"configurable": {"thread_id": "test-confirmation"}},
     )
     assert state["stage"] == "awaiting_confirmation"
+
+
+def test_verify_stage_rejects_unconfirmed_bill() -> None:
+    with pytest.raises(ValueError, match="confirmation"):
+        verify_codes({})
