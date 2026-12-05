@@ -1,0 +1,34 @@
+# Decisions
+
+Last checked: 2026-12-05.
+
+## Scope and safety
+
+- This product offers billing questions supported by published records, not medical, legal, or financial advice. It must not claim an error or an amount owed.
+- No real patient information belongs in source control, logs, traces, evaluations, or stored uploads. Phase 0 has no medical-bill ingestion surface.
+- CPT is copyrighted by the AMA. We will retain only short descriptions that appear in the public source records we ingest; no complete CPT catalogue will be distributed. HCPCS Level II and CMS records are public federal materials, subject to their stated notices.
+
+## Platform choices
+
+| Choice | Decision and current free-tier constraint |
+| --- | --- |
+| Frontend | Vercel Hobby for a personal/non-commercial portfolio deployment. Official docs list 4 CPU-hours, 360 GB-hours memory, 1M function invocations, and 100 deploys/day. The browser talks directly to the API. |
+| API | Render Free web service. It spins down after 15 minutes idle, may take about one minute to wake, has an ephemeral filesystem, and has 750 instance-hours/month. Do not persist uploads locally. |
+| Database | Neon Free, currently 1 GB Postgres storage per project. Restrict the initial price corpus to selected shoppable codes and preserve raw files outside the database. |
+| Local stack | Docker: Postgres 16 + pgvector, Redis 7, FastAPI, and Next.js. Python 3.12 satisfies the required 3.11+ baseline. |
+| Data format | CMS requires MRF template layouts (CSV tall, CSV wide, or JSON). Normalization must accommodate all three and 2026 allowed-amount fields. |
+
+## Sources checked
+
+- [Vercel Hobby](https://vercel.com/docs/plans/hobby)
+- [Render Free](https://render.com/docs/free)
+- [Neon Free plan storage](https://neon.com/blog/neon-free-plan-1-gb-per-project)
+- [CMS hospital price transparency](https://www.cms.gov/priorities/key-initiatives/hospital-price-transparency/hospitals)
+- [CMS 2026 MRF requirements](https://www.cms.gov/files/document/steps-making-public-standard-charges-mrf-updated-nov2025-508c-0.pdf)
+- [CMS NCCI PTP edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits)
+
+## Deferred decisions
+
+- Confirm the Gemini, Groq, Langfuse, Hugging Face, and Upstash free-tier terms immediately before enabling each service; this Phase 0 scaffold does not activate any of them.
+- In Phase 1, record each actual hospital MRF URL, its retrieval date, format, license/notice, and parser observations in `docs/DATA.md` before downloading.
+
