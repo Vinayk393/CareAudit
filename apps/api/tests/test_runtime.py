@@ -1,7 +1,9 @@
 from decimal import Decimal
 from datetime import UTC, datetime
 
-from app.runtime import AuditCache, AuditSession, DailyBudget, Metrics, RateLimiter, cache_key
+from starlette.requests import Request
+
+from app.runtime import AuditCache, AuditSession, DailyBudget, Metrics, RateLimiter, cache_key, client_ip
 from app.schemas import Bill, BillLineItem
 
 
@@ -46,3 +48,25 @@ def test_metrics_exposes_aggregate_latency_and_tokens_only() -> None:
     assert snapshot["ttft_ms_p50"] == 8
     assert snapshot["stage_drafting_ms_p95"] == 20
     assert snapshot["input_tokens_total"] == 4
+
+
+def _request(headers: list[tuple[bytes, bytes]], peer: str = "10.0.0.1") -> Request:
+    return Request({"type": "http", "headers": headers, "client": (peer, 1234)})
+
+
+def test_client_ip_accepts_valid_cloudflare_header_only_when_trusted() -> None:
+    request = _request([(b"cf-connecting-ip", b"198.51.100.5")])
+    assert client_ip(request, True) == "198.51.100.5"
+    assert client_ip(request, False) == "10.0.0.1"
+
+
+def test_client_ip_counts_xff_from_right_of_trusted_proxies() -> None:
+    request = _request([(b"x-forwarded-for", b"198.51.100.8, 203.0.113.4, 10.0.0.2")])
+    assert client_ip(request, True, trusted_proxy_count=2) == "198.51.100.8"
+
+
+def test_client_ip_rejects_spoofed_or_invalid_proxy_headers() -> None:
+    invalid_cf = _request([(b"cf-connecting-ip", b"not-an-ip")])
+    spoofed_xff = _request([(b"x-forwarded-for", b"198.51.100.9")])
+    assert client_ip(invalid_cf, True) == "10.0.0.1"
+    assert client_ip(spoofed_xff, True, trusted_proxy_count=1) == "10.0.0.1"
