@@ -46,3 +46,7 @@ Last checked: 2026-12-05.
 
 Sources: [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Groq supported models](https://console.groq.com/docs/models), [Groq rate limits](https://console.groq.com/docs/rate-limits), and [Groq privacy policy](https://groq.com/wp-content/uploads/2024/05/Groq-Privacy-Policy_Final_30MAY2024.pdf).
 
+## Deferred deployment work
+
+- Redis-backed cache/session/budget state is deferred to the deploy phase. The current in-memory interface is safe for the single-worker deployment documented in `docs/DEPLOY.md`; adding Redis now would not change the public API and is not required to finish Phase 5.
+
