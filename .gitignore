@@ -1,6 +1,7 @@
 .env
 .env.local
 .next/
+apps/web/next-env.d.ts
 node_modules/
 .venv/
 .DS_Store
