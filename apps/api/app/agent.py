@@ -3,6 +3,7 @@
 from typing import Any, TypedDict
 
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 
 from app.citations import verified_findings
@@ -62,4 +63,6 @@ def build_graph() -> Any:
     graph.add_edge("verify_codes", "audit_rules")
     graph.add_edge("audit_rules", "draft_appeal")
     graph.add_edge("draft_appeal", END)
-    return graph.compile(checkpointer=MemorySaver(), interrupt_before=["verify_codes"])
+    # Checkpoints contain only our graph primitives; do not deserialize arbitrary modules.
+    checkpoint_serde = JsonPlusSerializer(allowed_json_modules=(), allowed_msgpack_modules=())
+    return graph.compile(checkpointer=MemorySaver(serde=checkpoint_serde), interrupt_before=["verify_codes"])

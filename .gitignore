@@ -1,9 +1,13 @@
 .env
 .env.local
 .next/
+apps/web/next-env.d.ts
 node_modules/
 .venv/
 .DS_Store
+# Duplicate artifacts created by local sync/editor tooling; originals are tracked.
+* 2.py
+* 2.md
 __pycache__/
 .pytest_cache/
 .mypy_cache/
