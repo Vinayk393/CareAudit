@@ -18,6 +18,10 @@ Paste only a redacted bill. The deterministic extractor creates a SHA-256 source
 
 After `make seed`, run `make index` to rebuild exact-code, PostgreSQL full-text, and pgvector retrieval indexes. Run `make eval-retrieval` for the deterministic code-query comparison; the output is written to `eval/results/retrieval.json` and `eval/results/retrieval.svg`.
 
+## Audit rules
+
+The Phase 4 audit graph pauses for line-item confirmation before checks run. Its rules and evidence boundaries are documented in `docs/RULES.md`.
+
 ## Data and licensing guardrails
 
 The repository will use only public CMS material and selected hospital-published records. CPT is owned by the AMA; CareAudit will not redistribute a full CPT set or long descriptors. Synthetic data only is committed.
