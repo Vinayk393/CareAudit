@@ -24,19 +24,33 @@ COMMON_CODES = {"99213", "99214", "99215", "71046", "72148", "74177", "80053", "
 def download(source: HospitalSource) -> tuple[Path, str]:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     destination = RAW_DIR / f"{source.hospital_id}.{source.file_format}"
+    probe = requests.get(source.url, headers={"Range": "bytes=0-0"}, timeout=(10, 30))
+    probe.raise_for_status()
+    content_range = probe.headers.get("Content-Range", "")
+    expected_bytes = int(content_range.rsplit("/", maxsplit=1)[-1]) if "/" in content_range else None
+    if expected_bytes is not None and destination.exists() and destination.stat().st_size == expected_bytes:
+        with destination.open("rb") as existing:
+            return destination, hashlib.file_digest(existing, "sha256").hexdigest()
+
+    temporary = destination.with_suffix(f"{destination.suffix}.part")
     digest = hashlib.sha256()
     with requests.get(source.url, stream=True, timeout=(10, 180)) as response:
         response.raise_for_status()
-        with destination.open("wb") as output:
+        with temporary.open("wb") as output:
             for block in response.iter_content(1024 * 1024):
                 if block:
                     digest.update(block)
                     output.write(block)
+    temporary.replace(destination)
     return destination, digest.hexdigest()
 
 
 def rows_from_csv(path: Path) -> Iterator[dict[str, Any]]:
     with path.open("r", encoding="utf-8-sig", newline="") as raw:
+        # CMS CSV tall v3 starts with a metadata header/value pair; its third
+        # physical row is the actual per-charge column header.
+        next(raw, None)
+        next(raw, None)
         yield from csv.DictReader(raw)
 
 
@@ -108,7 +122,7 @@ def seed_hospital(connection: psycopg.Connection[Any], source: HospitalSource) -
 def parse_date(value: str | None) -> date | None:
     if not value:
         return None
-    for fmt in ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y"):
+    for fmt in ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y", "%Y%m%d"):
         try:
             return datetime.strptime(value.strip(), fmt).date()
         except ValueError:
@@ -117,40 +131,52 @@ def parse_date(value: str | None) -> date | None:
 
 
 def seed_ncci(connection: psycopg.Connection[Any]) -> int:
-    path = RAW_DIR / "ncci_hospital_ptp.zip"
-    if not path.exists():
+    paths = sorted(RAW_DIR.glob("ncci_hospital_ptp_f*.zip"))
+    if len(paths) != 4:
         raise FileNotFoundError(
-            f"CMS requires an AMA license acceptance before download. Download {NCCI_HOSPITAL_PTP_URL} "
-            f"after accepting the terms, then save it as {path}."
+            f"CMS requires all four current Hospital PTP source ZIPs after accepting the AMA license. "
+            f"Download {NCCI_HOSPITAL_PTP_URL} and save each as ncci_hospital_ptp_f1.zip through f4.zip in {RAW_DIR}."
         )
     inserted = 0
-    with zipfile.ZipFile(path) as archive, connection.cursor() as cursor:
+    with connection.cursor() as cursor:
         cursor.execute("TRUNCATE ncci_ptp_edits")
-        for member in archive.namelist():
-            if not member.lower().endswith((".txt", ".csv")):
-                continue
-            with archive.open(member) as handle:
-                content = io.TextIOWrapper(handle, encoding="latin-1", newline="")
-                for row_number, row in enumerate(csv.reader(content), start=1):
-                    if len(row) < 4 or row[0].lower().startswith("column"):
-                        continue
-                    cursor.execute(
-                        """INSERT INTO ncci_ptp_edits
-                           (code_1, code_2, modifier_indicator, effective_date, deletion_date, source_file, source_row)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                        (text(row[0]), text(row[1]), text(row[3]) or "", None, None, member, row_number),
-                    )
-                    inserted += 1
+        with cursor.copy(
+            """COPY ncci_ptp_edits
+            (code_1, code_2, modifier_indicator, effective_date, deletion_date, source_file, source_row)
+            FROM STDIN"""
+        ) as copy:
+            for path in paths:
+                with zipfile.ZipFile(path) as archive:
+                    for member in archive.namelist():
+                        if not member.lower().endswith(".txt"):
+                            continue
+                        with archive.open(member) as handle:
+                            content = io.TextIOWrapper(handle, encoding="latin-1", newline="")
+                            for row_number, row in enumerate(csv.reader(content, delimiter="\t"), start=1):
+                                if len(row) < 7 or not (text(row[0]) or "").isalnum():
+                                    continue
+                                copy.write_row(
+                                    (
+                                        text(row[0]),
+                                        text(row[1]),
+                                        text(row[5]) or "",
+                                        parse_date(text(row[3])),
+                                        parse_date(text(row[4])),
+                                        member,
+                                        row_number,
+                                    )
+                                )
+                                inserted += 1
     return inserted
 
 
 def seed() -> dict[str, int]:
     database_url = os.environ["DATABASE_URL"]
-    ncci_path = RAW_DIR / "ncci_hospital_ptp.zip"
-    if not ncci_path.exists():
+    ncci_paths = list(RAW_DIR.glob("ncci_hospital_ptp_f*.zip"))
+    if len(ncci_paths) != 4:
         raise FileNotFoundError(
-            f"CMS requires an AMA license acceptance before download. Download {NCCI_HOSPITAL_PTP_URL} "
-            f"after accepting the terms, then save it as {ncci_path}."
+            f"CMS requires all four current Hospital PTP source ZIPs after accepting the AMA license. "
+            f"Download {NCCI_HOSPITAL_PTP_URL} and save each as ncci_hospital_ptp_f1.zip through f4.zip in {RAW_DIR}."
         )
     schema = Path(__file__).with_name("schema.sql").read_text()
     with psycopg.connect(database_url, autocommit=False) as connection:
