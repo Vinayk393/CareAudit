@@ -1,8 +1,10 @@
-"""Phase 1 will replace this with idempotent public-data ingestion."""
+"""Run Phase 1's public-data seed workflow."""
+
+from app.data.ingest import seed
 
 
 def main() -> None:
-    print("Seed scaffold ready; no source data has been ingested in Phase 0.")
+    print(seed())
 
 
 if __name__ == "__main__":
