@@ -99,6 +99,7 @@ class DailyBudget:
 class AuditSession:
     bill: Bill
     expires_at: float
+    acknowledged_third_party_processing: bool = False
 
     def expired(self) -> bool:
         return time.monotonic() >= self.expires_at

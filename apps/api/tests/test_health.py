@@ -30,3 +30,17 @@ def test_content_length_limit_returns_413() -> None:
     response = TestClient(app).post("/audits", content="x", headers={"content-length": "100001", "content-type": "application/json"})
     assert response.status_code == 413
 
+
+def test_live_provider_is_not_called_without_processing_acknowledgement(monkeypatch) -> None:
+    from app.llm import MockLLMClient
+    from app import main
+
+    fake_provider = MockLLMClient()
+    monkeypatch.setattr(main, "llm_client", fake_provider)
+    client = TestClient(app)
+    created = client.post("/audits", json={"redacted_text": "99214 1 $185.00 Office"})
+    stream = client.post(f"/audits/{created.json()['audit_id']}/confirm")
+    assert stream.status_code == 200
+    assert fake_provider.prompts == []
+    assert "third-party processing was not acknowledged" in stream.text
+

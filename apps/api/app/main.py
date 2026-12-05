@@ -13,17 +13,22 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent import audit_rules, draft_appeal, verify_codes
 from app.extraction import extract_bill
-from app.runtime import AuditCache, AuditSession, Metrics, RateLimiter, cache_key, client_ip
+from app.llm import LLMClient, QuotaExceeded
+from app.privacy import normalized_prompt
+from app.runtime import AuditCache, AuditSession, DailyBudget, Metrics, RateLimiter, cache_key, client_ip
 
 
 class AuditRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     redacted_text: str = Field(min_length=1, max_length=100_000)
+    acknowledged_third_party_processing: bool = False
 
 
 metric_store = Metrics()
 cache = AuditCache()
 limiter = RateLimiter()
+daily_budget = DailyBudget(max_calls=int(os.getenv("DAILY_LLM_CALL_CAP", "100")))
+llm_client: LLMClient = LLMClient()
 sessions: dict[str, AuditSession] = {}
 SESSION_TTL_SECONDS = 900
 TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"
@@ -69,10 +74,19 @@ def create_audit(request: AuditRequest, http_request: Request) -> dict[str, obje
         raise HTTPException(status_code=429, detail="Please wait before starting another audit.")
     bill = extract_bill(request.redacted_text)
     audit_id = str(uuid4())
-    sessions[audit_id] = AuditSession(bill=bill, expires_at=time.monotonic() + SESSION_TTL_SECONDS)
+    sessions[audit_id] = AuditSession(
+        bill=bill,
+        expires_at=time.monotonic() + SESSION_TTL_SECONDS,
+        acknowledged_third_party_processing=request.acknowledged_third_party_processing,
+    )
     metric_store.audits_total += 1
     metric_store.stages_total += 1
-    return {"audit_id": audit_id, "stage": "awaiting_confirmation", "bill": bill.model_dump(mode="json")}
+    return {
+        "audit_id": audit_id,
+        "stage": "awaiting_confirmation",
+        "bill": bill.model_dump(mode="json"),
+        "live_provider_requires_acknowledgement": True,
+    }
 
 
 @app.post("/audits/{audit_id}/confirm")
@@ -99,6 +113,19 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
             yield sse("finding", {"finding": finding.model_dump(mode="json")})
         yield sse("drafting", {"stage": "drafting"})
         complete = draft_appeal(audited)
+        demo_reason: str | None = None
+        if not session.acknowledged_third_party_processing:
+            demo_reason = "Live AI was not used because third-party processing was not acknowledged."
+        elif not daily_budget.allow():
+            demo_reason = "Live AI quota is unavailable today; this is a canned demo audit."
+        else:
+            try:
+                live_response = llm_client.draft(normalized_prompt(bill))
+                complete["draft"] = live_response.text
+            except QuotaExceeded:
+                demo_reason = "Live AI quota is unavailable; this is a canned demo audit."
+        if demo_reason:
+            yield sse("demo_mode", {"demo_mode": True, "reason": demo_reason})
         key = cache_key(bill)
         if cache.get(key) is not None:
             metric_store.cache_hits_total += 1
@@ -106,7 +133,13 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
             cache.put(key, complete)
         metric_store.stages_total += 5
         metric_store.observe_latency((time.monotonic() - started) * 1000)
-        yield sse("done", {"stage": "done", "findings": [item.model_dump(mode="json") for item in complete["findings"]], "draft": complete["draft"]})
+        yield sse("done", {
+            "stage": "done",
+            "findings": [item.model_dump(mode="json") for item in complete["findings"]],
+            "draft": complete["draft"],
+            "demo_mode": demo_reason is not None,
+            "demo_reason": demo_reason,
+        })
 
     return StreamingResponse(events(), media_type="text/event-stream")
 
