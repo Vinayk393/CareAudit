@@ -7,7 +7,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.citations import verified_findings
 from app.code_rules import find_code_questions
-from app.price_rules import PublishedPrice, find_price_differences
+from app.price_rules import PublishedPrice, find_price_differences, published_prices_for_codes
 from app.rules import find_duplicates, find_ncci_conflicts
 from app.schemas import Bill, Finding
 
@@ -17,6 +17,7 @@ class AuditState(TypedDict, total=False):
     confirmed: bool
     known_codes: set[str]
     published_prices: tuple[PublishedPrice, ...]
+    database_url: str
     findings: tuple[Finding, ...]
     draft: str
     stage: str
@@ -34,8 +35,10 @@ def verify_codes(state: AuditState) -> AuditState:
 
 def audit_rules(state: AuditState) -> AuditState:
     bill = state["bill"]
-    findings = [*state.get("findings", ()), *find_duplicates(bill), *find_ncci_conflicts(bill)]
-    findings.extend(find_price_differences(bill, state.get("published_prices", ())))
+    database_url = state.get("database_url")
+    published = state.get("published_prices") or published_prices_for_codes({item.code for item in bill.line_items}, database_url)
+    findings = [*state.get("findings", ()), *find_duplicates(bill), *find_ncci_conflicts(bill, database_url)]
+    findings.extend(find_price_differences(bill, published))
     return {"stage": "auditing", "findings": tuple(findings)}
 
 
