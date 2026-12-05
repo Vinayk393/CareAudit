@@ -37,3 +37,12 @@ Last checked: 2026-12-05.
 - Phase 3 uses a 64-dimensional deterministic hash embedding by default, so CI and local use do not download a model or require a GPU. The vector column and retrieval interface are provider-neutral. Before deployment, set `EMBED_PROVIDER=bge` and benchmark `BAAI/bge-small-en-v1.5`; record its local/Render memory measurement here.
 - Exact code lookup is always a separate retrieval path. PostgreSQL full-text search, pgvector cosine search, and exact-code results are fused with reciprocal-rank fusion and then lexically reranked. This protects alphanumeric CPT/HCPCS queries that semantic retrieval alone commonly misses.
 
+## Live AI provider privacy and cost
+
+- Provider policies and prices were checked on **2026-12-05**. Live AI is opt-in per audit: the API requires `acknowledged_third_party_processing=true`; otherwise it returns a canned demo audit and never calls a provider.
+- Gemini is primary (`GEMINI_MODEL`, default `gemini-2.5-flash`). Google's free-tier pricing page says free-tier content may be used to improve Google products; it must receive only normalized line-item fields (code, modifiers, units, charge, service date), never raw bill text. The reference paid standard rate is $0.30 input / $2.50 output per million text tokens.
+- Groq is fallback (`GROQ_MODEL`, default `openai/gpt-oss-20b`). Groq's privacy policy permits use of Personal Information or User Data to improve its services, so it receives the same normalized-only prompt. The selected model is listed in Groq's supported models and its public developer limits include 1,000 requests/day; actual availability remains account-dependent. Reference rate: $0.17 input / $0.36 output per million tokens.
+- Metrics record aggregate latency, token counts, and a reference cost based on the provider/model that served the request. These reference costs are informative only: no amount is billed to the user.
+
+Sources: [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Groq supported models](https://console.groq.com/docs/models), [Groq rate limits](https://console.groq.com/docs/rate-limits), and [Groq privacy policy](https://groq.com/wp-content/uploads/2024/05/Groq-Privacy-Policy_Final_30MAY2024.pdf).
+
