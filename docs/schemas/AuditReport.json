@@ -1,0 +1,303 @@
+{
+  "$defs": {
+    "Bill": {
+      "additionalProperties": false,
+      "properties": {
+        "line_items": {
+          "items": {
+            "$ref": "#/$defs/BillLineItem"
+          },
+          "minItems": 1,
+          "title": "Line Items",
+          "type": "array"
+        },
+        "hospital_name": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hospital Name"
+        },
+        "statement_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Statement Date"
+        },
+        "source_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Source Hash",
+          "type": "string"
+        },
+        "extraction_complete": {
+          "title": "Extraction Complete",
+          "type": "boolean"
+        },
+        "needs_confirmation": {
+          "default": true,
+          "title": "Needs Confirmation",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "line_items",
+        "source_hash",
+        "extraction_complete"
+      ],
+      "title": "Bill",
+      "type": "object"
+    },
+    "BillLineItem": {
+      "additionalProperties": false,
+      "properties": {
+        "line_number": {
+          "minimum": 1,
+          "title": "Line Number",
+          "type": "integer"
+        },
+        "code": {
+          "pattern": "^[A-Z0-9]{4,7}$",
+          "title": "Code",
+          "type": "string"
+        },
+        "modifiers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Modifiers",
+          "type": "array"
+        },
+        "units": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "1",
+          "title": "Units"
+        },
+        "charge": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Charge"
+        },
+        "service_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service Date"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        }
+      },
+      "required": [
+        "line_number",
+        "code"
+      ],
+      "title": "BillLineItem",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "document": {
+          "title": "Document",
+          "type": "string"
+        },
+        "locator": {
+          "title": "Locator",
+          "type": "string"
+        },
+        "matched_value": {
+          "title": "Matched Value",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 240,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "document",
+        "locator",
+        "matched_value",
+        "quote"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "finding_type": {
+          "$ref": "#/$defs/FindingType"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "affected_line_numbers": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Affected Line Numbers",
+          "type": "array"
+        },
+        "estimated_amount": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimated Amount"
+        },
+        "assumption": {
+          "title": "Assumption",
+          "type": "string"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "minItems": 1,
+          "title": "Citations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "finding_type",
+        "severity",
+        "confidence",
+        "affected_line_numbers",
+        "assumption",
+        "explanation",
+        "citations"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "FindingType": {
+      "enum": [
+        "duplicate",
+        "ncci_bundling",
+        "price_comparison",
+        "code_quality",
+        "em_level_question"
+      ],
+      "title": "FindingType",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "bill": {
+      "$ref": "#/$defs/Bill"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "disclaimer": {
+      "title": "Disclaimer",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bill",
+    "findings",
+    "disclaimer"
+  ],
+  "title": "AuditReport",
+  "type": "object"
+}

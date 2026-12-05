@@ -8,7 +8,11 @@ CareAudit helps people formulate evidence-backed questions about a **redacted** 
 2. Run `docker compose up --build`.
 3. Open `http://localhost:3000`; API health is at `http://localhost:8000/health`.
 
-This is Phase 0: it contains no real or patient data and no price or NCCI data yet. See `docs/DECISIONS.md` for current constraints and `docs/DATA.md` for approved Phase 1 sources.
+The repository contains only synthetic bill examples. Locally seeded public hospital-price and CMS NCCI source files stay in ignored `data/raw/`; see `docs/DATA.md` for provenance and verification.
+
+## Extraction privacy
+
+Paste only a redacted bill. The deterministic extractor creates a SHA-256 source hash for correlation and never logs raw bill text. It always asks the person using CareAudit to confirm or correct extracted lines before any audit proceeds.
 
 ## Data and licensing guardrails
 

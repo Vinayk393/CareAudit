@@ -1,0 +1,133 @@
+{
+  "$defs": {
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "document": {
+          "title": "Document",
+          "type": "string"
+        },
+        "locator": {
+          "title": "Locator",
+          "type": "string"
+        },
+        "matched_value": {
+          "title": "Matched Value",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 240,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "document",
+        "locator",
+        "matched_value",
+        "quote"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "FindingType": {
+      "enum": [
+        "duplicate",
+        "ncci_bundling",
+        "price_comparison",
+        "code_quality",
+        "em_level_question"
+      ],
+      "title": "FindingType",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "finding_type": {
+      "$ref": "#/$defs/FindingType"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "confidence": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Confidence"
+    },
+    "affected_line_numbers": {
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 1,
+      "title": "Affected Line Numbers",
+      "type": "array"
+    },
+    "estimated_amount": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Estimated Amount"
+    },
+    "assumption": {
+      "title": "Assumption",
+      "type": "string"
+    },
+    "explanation": {
+      "title": "Explanation",
+      "type": "string"
+    },
+    "citations": {
+      "items": {
+        "$ref": "#/$defs/Citation"
+      },
+      "minItems": 1,
+      "title": "Citations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "finding_type",
+    "severity",
+    "confidence",
+    "affected_line_numbers",
+    "assumption",
+    "explanation",
+    "citations"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

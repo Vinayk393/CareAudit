@@ -1,0 +1,84 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "line_number": {
+      "minimum": 1,
+      "title": "Line Number",
+      "type": "integer"
+    },
+    "code": {
+      "pattern": "^[A-Z0-9]{4,7}$",
+      "title": "Code",
+      "type": "string"
+    },
+    "modifiers": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Modifiers",
+      "type": "array"
+    },
+    "units": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "default": "1",
+      "title": "Units"
+    },
+    "charge": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Charge"
+    },
+    "service_date": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Service Date"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 240,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    }
+  },
+  "required": [
+    "line_number",
+    "code"
+  ],
+  "title": "BillLineItem",
+  "type": "object"
+}

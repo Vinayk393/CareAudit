@@ -24,3 +24,6 @@ typecheck:
 eval-mock:
 	docker compose run --rm api python -m eval.run_mock
 
+schemas:
+	docker compose run --rm api python -m scripts.export_schemas
+
