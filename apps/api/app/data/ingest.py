@@ -146,6 +146,12 @@ def seed_ncci(connection: psycopg.Connection[Any]) -> int:
 
 def seed() -> dict[str, int]:
     database_url = os.environ["DATABASE_URL"]
+    ncci_path = RAW_DIR / "ncci_hospital_ptp.zip"
+    if not ncci_path.exists():
+        raise FileNotFoundError(
+            f"CMS requires an AMA license acceptance before download. Download {NCCI_HOSPITAL_PTP_URL} "
+            f"after accepting the terms, then save it as {ncci_path}."
+        )
     schema = Path(__file__).with_name("schema.sql").read_text()
     with psycopg.connect(database_url, autocommit=False) as connection:
         connection.execute(schema)
