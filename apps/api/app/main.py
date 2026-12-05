@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent import audit_rules, draft_appeal, verify_codes
+from app.audit_logging import log_event
 from app.extraction import extract_bill
 from app.llm import LLMClient, QuotaExceeded, reference_cost_usd
 from app.privacy import normalized_prompt
@@ -81,6 +82,7 @@ def create_audit(request: AuditRequest, http_request: Request) -> dict[str, obje
     )
     metric_store.audits_total += 1
     metric_store.stages_total += 1
+    log_event("audit_created", audit_id=audit_id, source_hash=bill.source_hash, line_item_count=len(bill.line_items))
     return {
         "audit_id": audit_id,
         "stage": "awaiting_confirmation",
@@ -103,8 +105,10 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
         started = time.monotonic()
         last_stage = started
         yield sse("extracting", {"stage": "extracting"})
+        log_event("stage", audit_id=audit_id, stage="extracting", elapsed_ms=0)
         metric_store.observe_ttft((time.monotonic() - started) * 1000)
         yield sse("verifying", {"stage": "verifying"})
+        log_event("stage", audit_id=audit_id, stage="verifying", elapsed_ms=0)
         verified = verify_codes({"bill": bill, "confirmed": True, "known_codes": {item.code for item in bill.line_items}})
         for finding in verified["findings"]:
             yield sse("finding", {"finding": finding.model_dump(mode="json")})
@@ -112,12 +116,14 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
         last_stage = time.monotonic()
         yield sse("bundling", {"stage": "bundling"})
         yield sse("pricing", {"stage": "pricing"})
+        log_event("stage", audit_id=audit_id, stage="pricing", elapsed_ms=0)
         audited = audit_rules({"bill": bill, **verified})
         for finding in audited["findings"]:
             yield sse("finding", {"finding": finding.model_dump(mode="json")})
         metric_store.observe_stage("auditing", (time.monotonic() - last_stage) * 1000)
         last_stage = time.monotonic()
         yield sse("drafting", {"stage": "drafting"})
+        log_event("stage", audit_id=audit_id, stage="drafting", elapsed_ms=0)
         complete = draft_appeal(audited)
         demo_reason: str | None = None
         if not session.acknowledged_third_party_processing:
@@ -143,6 +149,7 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
             cache.put(key, complete)
         metric_store.stages_total += 5
         metric_store.observe_latency((time.monotonic() - started) * 1000)
+        log_event("audit_complete", audit_id=audit_id, finding_count=len(complete["findings"]), demo_mode=demo_reason is not None, elapsed_ms=(time.monotonic() - started) * 1000)
         yield sse("done", {
             "stage": "done",
             "findings": [item.model_dump(mode="json") for item in complete["findings"]],

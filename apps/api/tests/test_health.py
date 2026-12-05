@@ -65,3 +65,13 @@ def test_live_prompt_excludes_synthetic_pii(monkeypatch) -> None:
     assert pii not in fake_provider.prompts[0]
     assert "fake.patient" not in fake_provider.prompts[0]
 
+
+def test_logs_and_metrics_exclude_synthetic_bill_text(caplog) -> None:
+    secret_bill_text = "SYNTHETIC-BILL-TEXT-DO-NOT-LOG"
+    client = TestClient(app)
+    created = client.post("/audits", json={"redacted_text": f"99214 1 $185.00 {secret_bill_text}"})
+    response = client.post(f"/audits/{created.json()['audit_id']}/confirm")
+    assert response.status_code == 200
+    assert secret_bill_text not in caplog.text
+    assert secret_bill_text not in client.get("/metrics").text
+
