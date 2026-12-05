@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+import os
+
+import psycopg
 
 from app.schemas import Bill, Citation, Finding, FindingType, Severity
 
@@ -13,6 +16,23 @@ class PublishedPrice:
     kind: str
     source_file: str
     source_row: int
+
+
+def published_prices_for_codes(codes: set[str], database_url: str | None = None) -> tuple[PublishedPrice, ...]:
+    if not codes:
+        return ()
+    with psycopg.connect(database_url or os.environ["DATABASE_URL"]) as connection:
+        rows = connection.execute(
+            """SELECT code, COALESCE(cash, gross, negotiated),
+                      CASE WHEN cash IS NOT NULL THEN 'discounted cash price'
+                           WHEN gross IS NOT NULL THEN 'gross charge'
+                           ELSE 'negotiated charge' END,
+                      source_file, source_row
+               FROM prices
+               WHERE code = ANY(%s) AND COALESCE(cash, gross, negotiated) IS NOT NULL""",
+            (list(codes),),
+        ).fetchall()
+    return tuple(PublishedPrice(*row) for row in rows)
 
 
 def find_price_differences(bill: Bill, published: tuple[PublishedPrice, ...]) -> tuple[Finding, ...]:
