@@ -1,4 +1,4 @@
-"""Bounded, provider-fallback LLM client with a no-network test double."""
+"""Bounded Gemini-first, Groq-fallback client for redacted audit drafts."""
 
 import os
 from dataclasses import dataclass
@@ -7,37 +7,77 @@ import httpx
 
 
 class QuotaExceeded(Exception):
-    pass
+    """All configured providers rejected work because of quota or availability."""
 
 
-@dataclass
+@dataclass(frozen=True)
 class LLMResponse:
     text: str
     input_tokens: int = 0
     output_tokens: int = 0
     provider: str = "mock"
+    model: str = "mock"
 
 
 class LLMClient:
-    def __init__(self, timeout_seconds: float = 12, retries: int = 2) -> None:
-        self.timeout_seconds, self.retries = timeout_seconds, retries
+    """Call Gemini, then Groq, with finite retries and no background work."""
+
+    def __init__(self, timeout_seconds: float = 12, retries: int = 2, client: httpx.Client | None = None) -> None:
+        self.timeout_seconds = timeout_seconds
+        self.retries = max(1, retries)
+        self._client = client or httpx.Client(timeout=timeout_seconds)
 
     def draft(self, prompt: str) -> LLMResponse:
-        providers = (("gemini", os.getenv("GEMINI_API_KEY")), ("groq", os.getenv("GROQ_API_KEY")))
-        for provider, key in providers:
+        providers = (
+            ("gemini", os.getenv("GEMINI_API_KEY"), os.getenv("GEMINI_MODEL", "gemini-2.5-flash")),
+            ("groq", os.getenv("GROQ_API_KEY"), os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")),
+        )
+        attempted = False
+        for provider, key, model in providers:
             if not key:
                 continue
+            attempted = True
             for _ in range(self.retries):
                 try:
-                    response = httpx.post("https://example.invalid", timeout=self.timeout_seconds)
-                    if response.status_code == 429:
-                        raise QuotaExceeded(provider)
-                    response.raise_for_status()
-                except (httpx.HTTPError, QuotaExceeded):
+                    return self._request(provider, key, model, prompt)
+                except (httpx.HTTPError, ValueError):
                     continue
-        raise QuotaExceeded("all configured providers")
+        if attempted:
+            raise QuotaExceeded("configured providers are unavailable or quota-limited")
+        raise QuotaExceeded("no LLM provider is configured")
+
+    def _request(self, provider: str, api_key: str, model: str, prompt: str) -> LLMResponse:
+        if provider == "gemini":
+            response = self._client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": api_key},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=self.timeout_seconds,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            text = payload["candidates"][0]["content"]["parts"][0]["text"]
+            usage = payload.get("usageMetadata", {})
+            return LLMResponse(text, usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0), provider, model)
+
+        response = self._client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"model": model, "messages": [{"role": "user", "content": prompt}]},
+            timeout=self.timeout_seconds,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        usage = payload.get("usage", {})
+        return LLMResponse(payload["choices"][0]["message"]["content"], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), provider, model)
 
 
 class MockLLMClient(LLMClient):
+    """Test double which records only the normalized prompt supplied by the app."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
     def draft(self, prompt: str) -> LLMResponse:
-        return LLMResponse("Please review the attached billing questions.", 10, 20, "mock")
+        self.prompts.append(prompt)
+        return LLMResponse("Please review the listed billing questions.", 10, 20, "mock", "mock")
