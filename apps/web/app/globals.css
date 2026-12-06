@@ -68,6 +68,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .finding-card p, .empty-note p { color: var(--muted); margin: 0 0 .7rem; }
 .finding-kind { color: var(--coral); font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
 .finding-card a { color: var(--teal); font-weight: 700; }
+.status-message { color: var(--muted); font-size: .9rem; margin: .8rem 0; }.button:disabled { cursor: wait; opacity: .65; transform: none; }
 .letter-page { max-width: 52rem; }
 .tone-row { display: flex; gap: .5rem; margin: 1.5rem 0 .7rem; }
 .tone { border: 1px solid var(--line); background: transparent; padding: .5rem .8rem; cursor: pointer; }
