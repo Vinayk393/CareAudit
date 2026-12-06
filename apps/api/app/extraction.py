@@ -10,10 +10,11 @@ from pydantic import ValidationError
 
 from app.schemas import Bill, BillLineItem
 
-CODE = r"(?P<code>[A-Z]\d{4}|\d{5}|\d{4}[A-Z]|[A-Z]\d{3,5})"
+CODE = r"(?P<code>[A-Z]\d{4}|\d{5}|\d{4}[A-Z]|[A-Z]\d{3,5})(?:-(?P<inline_modifier>[A-Z0-9]{2}))?"
 MONEY = r"\$?\s*(?P<charge>[0-9][0-9,]*(?:\.\d{2})?)"
 LINE_PATTERNS = (
     re.compile(rf"^{CODE}(?:\s+(?P<modifier>[A-Z0-9]{{2}}))?\s+(?P<units>\d+(?:\.\d+)?)\s+{MONEY}(?:\s+(?P<description>.+))?$", re.I),
+    re.compile(rf"^{CODE}(?:\s+(?P<modifier>[A-Z0-9]{{2}}))?\s+(?P<description>.+?)\s+(?P<units>\d+(?:\.\d+)?)\s+{MONEY}$", re.I),
     re.compile(rf"^{CODE}\s*\|\s*(?P<description>[^|]*)\|\s*(?P<units>\d+(?:\.\d+)?)\s*\|\s*{MONEY}$", re.I),
 )
 DATE_PATTERN = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b")
@@ -54,7 +55,7 @@ def _date(text: str) -> date | None:
 def _parse_lines(redacted_text: str) -> tuple[BillLineItem, ...]:
     items: list[BillLineItem] = []
     current_date: date | None = None
-    for source_line_number, raw_line in enumerate(redacted_text.splitlines(), start=1):
+    for raw_line in redacted_text.splitlines():
         line = raw_line.strip()
         maybe_date = _date(line)
         if maybe_date:
@@ -67,10 +68,13 @@ def _parse_lines(redacted_text: str) -> tuple[BillLineItem, ...]:
             charge = _amount(groups.get("charge"))
             if charge is None:
                 break
-            modifier = groups.get("modifier")
+            modifier = groups.get("inline_modifier") or groups.get("modifier")
             items.append(
                 BillLineItem(
-                    line_number=source_line_number,
+                    # Bill-line positions are user-facing positions, not raw-text
+                    # positions. A standalone date header must not make the first
+                    # editable item or its citation read "line 2".
+                    line_number=len(items) + 1,
                     code=groups["code"].upper(),
                     modifiers=(modifier.upper(),) if modifier else (),
                     units=Decimal(groups.get("units") or "1"),
@@ -126,4 +130,7 @@ def extract_bill(redacted_text: str, completer: ExtractionCompleter | None = Non
             validation_error = "line_items must contain at least one item"
         except (KeyError, TypeError, ValueError, ValidationError) as error:
             validation_error = str(error)
-    raise ValueError("Could not extract bill lines. Please edit the parsed items manually.")
+    raise ValueError(
+        "We could not read an itemized line. Use one line per service, for example "
+        "'99214 1 $185.00 Office visit' or '99214 Office visit 1 $185.00'."
+    )
