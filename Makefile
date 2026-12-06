@@ -1,4 +1,4 @@
-.PHONY: dev up down seed test lint typecheck eval-mock
+.PHONY: dev up down seed test lint typecheck eval eval-mock
 
 up:
 	docker compose up --build
@@ -23,6 +23,9 @@ typecheck:
 
 eval-mock:
 	docker compose run --rm api python -m eval.run_mock
+
+eval:
+	docker compose run --rm api python -m eval.full
 
 schemas:
 	docker compose run --rm api python -m scripts.export_schemas
