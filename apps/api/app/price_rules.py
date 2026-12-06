@@ -6,7 +6,7 @@ import os
 
 import psycopg
 
-from app.schemas import Bill, Citation, Finding, FindingType, Severity
+from app.schemas import Bill, BillLineItem, Citation, Finding, FindingType, Severity
 
 
 @dataclass(frozen=True)
@@ -61,22 +61,26 @@ def find_price_differences(bill: Bill, published: tuple[PublishedPrice, ...]) ->
     for row in published:
         by_code.setdefault(row.code, []).append(row)
     findings: list[Finding] = []
+    grouped_items: dict[str, list[BillLineItem]] = {}
     for item in bill.line_items:
-        if item.charge is None or item.code not in by_code:
+        if item.charge is not None and item.code in by_code:
+            grouped_items.setdefault(item.code, []).append(item)
+    for code, items in grouped_items.items():
+        comparison = min(by_code[code], key=lambda row: row.amount)
+        overcharges = [item for item in items if item.charge is not None and item.charge > comparison.amount]
+        if not overcharges:
             continue
-        comparison = min(by_code[item.code], key=lambda row: row.amount)
-        if item.charge <= comparison.amount:
-            continue
-        difference = item.charge - comparison.amount
+        difference = sum((item.charge - comparison.amount for item in overcharges if item.charge is not None), Decimal("0"))
+        line_numbers = tuple(item.line_number for item in overcharges)
         findings.append(
             Finding(
                 finding_type=FindingType.PRICE_COMPARISON,
                 severity=Severity.LOW,
                 confidence=Decimal("0.75"),
-                affected_line_numbers=(item.line_number,),
+                affected_line_numbers=line_numbers,
                 estimated_amount=difference,
                 assumption=f"Compares the bill line to the hospital's published {comparison.kind}; individual coverage may differ.",
-                explanation=f"The billed {item.code} charge is higher than a published {comparison.kind} in the hospital price file. This looks worth asking about, not proof of what you owe.",
+                explanation=f"The billed {code} charge is higher than a published {comparison.kind} in the hospital price file. This looks worth asking about, not proof of what you owe.",
                 citations=(
                     Citation(
                         source_id=f"price:{comparison.source_file}:{comparison.source_row}",
