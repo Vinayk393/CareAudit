@@ -1,0 +1,4 @@
+export const EXAMPLES = [
+  { id: "er", label: "ER visit", detail: "Duplicate + high-level E&M", text: "02/14/2026\n99285 1 $2450.00 Emergency department visit level 5\n99285 1 $2450.00 Emergency department visit level 5\n71046-26 1 $680.00 Chest X-ray two views professional\n80053 1 $420.00 Comprehensive metabolic panel\n36415 1 $95.00 Collection of venous blood\nJ1100 2 $140.00 Injection dexamethasone sodium phosphate" },
+  { id: "clinic", label: "Clinic & lab", detail: "Duplicate + panels + unit check", text: "03/10/2026\n99214 1 $325.00 Established patient office visit\n99214 1 $325.00 Established patient office visit\n80053 1 $420.00 Comprehensive metabolic panel\n80048 1 $310.00 Basic metabolic panel\n36415 3 $285.00 Collection of venous blood\n93000 1 $450.00 Electrocardiogram complete" },
+] as const;
