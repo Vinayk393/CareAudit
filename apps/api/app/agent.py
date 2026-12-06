@@ -1,5 +1,6 @@
 """Checkpointed LangGraph audit flow with a required confirmation boundary."""
 
+import os
 from typing import Any, TypedDict
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -36,9 +37,12 @@ def verify_codes(state: AuditState) -> AuditState:
 
 def audit_rules(state: AuditState) -> AuditState:
     bill = state["bill"]
-    database_url = state.get("database_url")
-    published = state.get("published_prices") or published_prices_for_codes({item.code for item in bill.line_items}, database_url)
-    findings = [*state.get("findings", ()), *find_duplicates(bill), *find_ncci_conflicts(bill, database_url)]
+    database_url = state.get("database_url") or os.getenv("DATABASE_URL")
+    published = state.get("published_prices") or ()
+    findings = [*state.get("findings", ()), *find_duplicates(bill)]
+    if database_url:
+        published = published or published_prices_for_codes({item.code for item in bill.line_items}, database_url)
+        findings.extend(find_ncci_conflicts(bill, database_url))
     findings.extend(find_price_differences(bill, published))
     return {"stage": "auditing", "findings": tuple(findings)}
 
