@@ -1,85 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { SiteChrome } from "../components/SiteChrome";
+import { EXAMPLES } from "./examples";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type LineItem = { line_number: number; code: string; modifiers: string[]; units: string; charge: string | null; service_date: string | null; description: string | null };
 type Citation = { document: string; locator: string; quote: string; matched_value: string };
-type Finding = { finding_type: string; explanation: string; citations: Citation[]; affected_line_numbers: number[] };
+type Finding = { finding_type: string; severity: string; explanation: string; estimated_amount: string | null; citations: Citation[]; affected_line_numbers: number[] };
 type AuditResponse = { audit_id: string; bill: { line_items: LineItem[] } };
-
-function errorMessage(response: Response, fallback: string) {
-  return response.json().then((body: { detail?: string }) => body.detail ?? fallback).catch(() => fallback);
-}
-
-function billText(lines: LineItem[]) {
-  let previousDate = "";
-  return lines.map((line) => {
-    const date = line.service_date ?? "";
-    const dateLine = date && date !== previousDate ? `${date}\n` : "";
-    previousDate = date;
-    return `${dateLine}${line.code} ${line.modifiers.join(" ")} ${line.units} $${line.charge ?? "0.00"} ${line.description ?? ""}`.replace(/  +/g, " ").trim();
-  }).join("\n");
-}
+const headline: Record<string, string> = { duplicate: "Duplicate charge", em_level_question: "High-level E&M question", ncci_bundling: "Overlapping metabolic panels", unit_limit: "Unit-limit question", price_comparison: "Published price comparison", code_quality: "Code or modifier question" };
+function messageOf(response: Response, fallback: string) { return response.json().then((body: { detail?: string }) => body.detail ?? fallback).catch(() => fallback); }
+function money(value: string | null) { return Number((value ?? "0").replace(/,/g, "")) || 0; }
+function dollars(value: number) { return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value); }
+function blank(index: number): LineItem { return { line_number: index + 1, code: "", modifiers: [], units: "1", charge: "", service_date: "", description: "" }; }
+function serialize(lines: LineItem[]) { let previousDate = ""; return lines.map((line) => { const header = line.service_date && line.service_date !== previousDate ? `${line.service_date}\n` : ""; previousDate = line.service_date ?? ""; return `${header}${line.code} ${line.modifiers.join(" ")} ${line.units || "1"} $${line.charge || "0.00"} ${line.description ?? ""}`.replace(/  +/g, " ").trim(); }).join("\n"); }
 
 export default function AuditPage() {
   const [stage, setStage] = useState<"intake" | "review" | "running" | "done">("intake");
-  const [redactedText, setRedactedText] = useState("");
-  const [lines, setLines] = useState<LineItem[]>([]);
-  const [findings, setFindings] = useState<Finding[]>([]);
-  const [message, setMessage] = useState("Paste a redacted itemized bill to begin.");
-  const [error, setError] = useState("");
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
-
-  function updateLine(index: number, field: keyof LineItem, value: string) {
-    setLines((current) => current.map((line, lineIndex) => lineIndex === index ? {
-      ...line, [field]: field === "modifiers" ? value.split(/\s+/).filter(Boolean) : value || null,
-    } : line));
-  }
-
-  async function reviewLines() {
-    if (!redactedText.trim()) { setError("Paste at least one redacted itemized billing line first."); return; }
-    setError(""); setMessage("Reading the redacted billing lines…");
-    try {
-      const response = await fetch(`${apiUrl}/audits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redacted_text: redactedText, acknowledged_third_party_processing: acknowledged }) });
-      if (!response.ok) throw new Error(await errorMessage(response, "We could not read that bill."));
-      const created = await response.json() as AuditResponse;
-      setLines(created.bill.line_items); setStage("review"); setMessage("Review and correct these lines before running the audit.");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "The audit service is unavailable. Please try again."); }
-  }
-
-  async function runAudit() {
-    setStage("running"); setFindings([]); setError(""); setDemoMode(!acknowledged); setMessage("Starting your audit…");
-    try {
-      const created = await fetch(`${apiUrl}/audits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redacted_text: billText(lines), acknowledged_third_party_processing: acknowledged }) });
-      if (!created.ok) throw new Error(await errorMessage(created, "We could not start the audit."));
-      const { audit_id: auditId } = await created.json() as AuditResponse;
-      const response = await fetch(`${apiUrl}/audits/${auditId}/confirm`, { method: "POST" });
-      if (!response.ok || !response.body) throw new Error(await errorMessage(response, "We could not run the audit."));
-      const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read(); if (done) break;
-        buffer += decoder.decode(value, { stream: true }); const events = buffer.split("\n\n"); buffer = events.pop() ?? "";
-        for (const event of events) {
-          const type = event.match(/^event: (.+)$/m)?.[1]; const data = event.match(/^data: (.+)$/m)?.[1]; if (!data) continue;
-          const payload = JSON.parse(data) as { stage?: string; finding?: Finding; reason?: string };
-          if (type === "finding" && payload.finding) setFindings((current) => [...current, payload.finding!]);
-          if (type === "demo_mode") { setDemoMode(true); setMessage(payload.reason ?? "Demo mode: no third-party AI was used."); }
-          if (payload.stage && payload.stage !== "done") setMessage(`${payload.stage[0].toUpperCase()}${payload.stage.slice(1)} your confirmed lines…`);
-        }
-      }
-      setStage("done"); setMessage("Audit complete. Review each source before contacting a provider.");
-    } catch (reason) { setStage("review"); setError(reason instanceof Error ? reason.message : "The audit service is unavailable. Please try again."); }
-  }
-
-  function startAppeal() { sessionStorage.setItem("careaudit-appeal", JSON.stringify({ findings })); window.location.assign("/appeal"); }
-
-  return <div className="shell"><header className="nav"><a className="brand" href="/">Care<span className="brand-mark">Audit</span></a><nav className="nav-links" aria-label="Primary"><a href="/how-it-works">How it works</a><a href="/prices">Price lookup</a><a href="/about">About &amp; privacy</a></nav></header>
-    <main className="content workspace"><section><p className="eyebrow">{stage === "intake" ? "Start an audit" : stage === "review" ? "Confirm extracted lines" : stage === "done" ? "Audit complete" : "Audit in progress"}</p><h1 className="workspace-title">Ask better questions about a bill.</h1>
-      {stage === "intake" && <><p className="lede">Paste a redacted itemized bill. Remove names, birth dates, addresses, account numbers, member IDs, and other personal information first.</p><label className="intake-label" htmlFor="bill-text">Redacted itemized bill<textarea id="bill-text" value={redactedText} onChange={(event) => setRedactedText(event.target.value)} placeholder={"01/01/2026\n99214 1 $185.00 Office visit\n71046 1 $500.00 Chest X-ray"} /></label><p className="source-note">File and photo uploads are not supported yet. Pasting redacted text keeps this version privacy-focused and avoids unreviewed OCR errors.</p><label className="consent"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} /> I understand that, if available, live AI explanations may send normalized billing fields (not my raw bill text) to Gemini or Groq. Leaving this unchecked keeps the audit in demo mode.</label><button className="button" onClick={reviewLines}>Review extracted lines</button></>}
-      {stage !== "intake" && <><p className="lede">{stage === "review" ? "Correct anything that was read incorrectly. You control the lines used for the audit." : message}</p><div className="bill-sheet"><div className="paper-head"><span>CONFIRMED ITEMIZED LINES</span><span>{lines.length} line{lines.length === 1 ? "" : "s"}</span></div>{lines.map((line, index) => <div className="review-line" key={`${line.line_number}-${index}`}><label>Code<input aria-label={`Line ${index + 1} code`} value={line.code} onChange={(event) => updateLine(index, "code", event.target.value.toUpperCase())} disabled={stage !== "review"} /></label><label>Service date<input aria-label={`Line ${index + 1} service date`} type="date" value={line.service_date ?? ""} onChange={(event) => updateLine(index, "service_date", event.target.value)} disabled={stage !== "review"} /></label><label>Modifiers<input aria-label={`Line ${index + 1} modifiers`} value={line.modifiers.join(" ")} onChange={(event) => updateLine(index, "modifiers", event.target.value.toUpperCase())} disabled={stage !== "review"} /></label><label>Units<input aria-label={`Line ${index + 1} units`} value={line.units} onChange={(event) => updateLine(index, "units", event.target.value)} disabled={stage !== "review"} /></label><label>Charge<input aria-label={`Line ${index + 1} charge`} value={line.charge ?? ""} onChange={(event) => updateLine(index, "charge", event.target.value)} disabled={stage !== "review"} /></label><label className="line-description">Description<input aria-label={`Line ${index + 1} description`} value={line.description ?? ""} onChange={(event) => updateLine(index, "description", event.target.value)} disabled={stage !== "review"} /></label></div>)}</div>{stage === "review" && <button className="button" onClick={runAudit}>Confirm lines and run audit</button>}{stage === "running" && <p className="status-message" role="status">{message}</p>}{stage === "done" && <><p className="status-message" role="status">{message}</p>{demoMode && <p className="demo-note">Demo mode: no third-party AI provider received your bill text.</p>}<button className="button secondary" onClick={startAppeal}>Create a question letter</button></>}</>}
-      {error && <p className="error-message" role="alert">{error}</p>}</section>
-    <aside className="findings-panel" aria-live="polite"><p className="eyebrow">Audit notes</p>{findings.length ? findings.map((finding, index) => <article className="finding-card" key={`${finding.finding_type}-${index}`}><span className="finding-kind">{finding.finding_type.replaceAll("_", " ")}</span><h2>Worth asking about</h2><p>{finding.explanation}</p><div className="citation-list">{finding.citations.map((citation, citationIndex) => <details key={`${citation.locator}-${citationIndex}`}><summary>{citation.document} · {citation.locator}</summary><p>{citation.quote}</p><small>Matched: {citation.matched_value}</small></details>)}</div></article>) : <div className="empty-note"><h2>{stage === "intake" ? "Ready when you are" : "Waiting for findings"}</h2><p>{stage === "intake" ? "Your findings and their source evidence will appear here after you confirm your lines." : "Findings and evidence will appear here as the audit runs."}</p></div>}</aside>
-    </main></div>;
+  const [text, setText] = useState(""); const [lines, setLines] = useState<LineItem[]>([]); const [findings, setFindings] = useState<Finding[]>([]);
+  const [error, setError] = useState(""); const [message, setMessage] = useState("Paste a redacted itemized bill to begin."); const [acknowledged, setAcknowledged] = useState(false); const [demoMode, setDemoMode] = useState(false);
+  const renumber = (next: LineItem[]) => next.map((line, index) => ({ ...line, line_number: index + 1 }));
+  const flagged = useMemo(() => new Set(findings.flatMap((item) => item.affected_line_numbers)), [findings]);
+  const billed = useMemo(() => lines.reduce((total, item) => total + money(item.charge), 0), [lines]);
+  const questioned = useMemo(() => findings.reduce((total, item) => total + money(item.estimated_amount), 0), [findings]);
+  const update = (index: number, field: keyof LineItem, value: string) => setLines((current) => current.map((line, currentIndex) => currentIndex === index ? { ...line, [field]: field === "modifiers" ? value.split(/\s+/).filter(Boolean) : value } : line));
+  function useExample(value: string) { setText(value); setError(""); setMessage("Sample loaded. Review its extracted lines when you’re ready."); }
+  async function review() { if (!text.trim()) { setError("Paste a redacted itemized bill or choose a sample bill first."); return; } setError(""); try { const response = await fetch(`${apiUrl}/audits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redacted_text: text, acknowledged_third_party_processing: acknowledged }) }); if (!response.ok) throw new Error(await messageOf(response, "We could not read that bill.")); const data = await response.json() as AuditResponse; setLines(renumber(data.bill.line_items)); setStage("review"); setMessage("Review, add, or remove lines before running the audit."); } catch (reason) { setError(reason instanceof Error ? reason.message : "The audit service is unavailable. Please try again."); } }
+  async function run() { if (!lines.some((line) => line.code.trim())) { setError("Add at least one line with a procedure code before running the audit."); return; } setStage("running"); setFindings([]); setError(""); setDemoMode(!acknowledged); try { const created = await fetch(`${apiUrl}/audits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redacted_text: serialize(lines), acknowledged_third_party_processing: acknowledged }) }); if (!created.ok) throw new Error(await messageOf(created, "We could not start the audit.")); const { audit_id } = await created.json() as AuditResponse; const response = await fetch(`${apiUrl}/audits/${audit_id}/confirm`, { method: "POST" }); if (!response.ok || !response.body) throw new Error(await messageOf(response, "We could not run the audit.")); const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; while (true) { const { done, value } = await reader.read(); if (done) break; buffer += decoder.decode(value, { stream: true }); const events = buffer.split("\n\n"); buffer = events.pop() ?? ""; for (const event of events) { const type = event.match(/^event: (.+)$/m)?.[1]; const data = event.match(/^data: (.+)$/m)?.[1]; if (!data) continue; const payload = JSON.parse(data) as { stage?: string; finding?: Finding; reason?: string }; if (type === "finding" && payload.finding) setFindings((current) => [...current, payload.finding!]); if (type === "demo_mode") { setDemoMode(true); setMessage(payload.reason ?? "Demo mode: no third-party AI was used."); } if (payload.stage && payload.stage !== "done") setMessage(`${payload.stage[0].toUpperCase()}${payload.stage.slice(1)} your confirmed lines…`); } } setStage("done"); setMessage("Audit complete. Review each source before contacting a provider."); } catch (reason) { setStage("review"); setError(reason instanceof Error ? reason.message : "The audit service is unavailable. Please try again."); } }
+  function reset() { setStage("intake"); setText(""); setLines([]); setFindings([]); setError(""); }
+  return <SiteChrome><main className="content workspace audit-workspace"><section><p className="eyebrow">{stage === "intake" ? "Start an audit" : stage === "review" ? "Confirm extracted lines" : stage === "done" ? "Audit complete" : "Audit in progress"}</p><h1 className="workspace-title">Ask better questions about a bill.</h1>
+    {stage === "intake" && <><p className="lede">Paste a redacted itemized bill, then confirm every line before CareAudit checks duplicates, billing patterns, CMS references, and published prices.</p><div className="sample-bar"><strong>Try a sample bill <span>(1-click)</span></strong>{EXAMPLES.map((item) => <button key={item.id} className="sample-button" onClick={() => useExample(item.text)}><b>{item.label}</b><small>{item.detail}</small></button>)}</div><label className="intake-label" htmlFor="bill-text">Redacted itemized bill<textarea id="bill-text" value={text} onChange={(event) => setText(event.target.value)} placeholder={EXAMPLES[0].text} /></label><p className="source-note">File and photo uploads are not supported yet. Pasting redacted text keeps this version privacy-focused and avoids unreviewed OCR errors.</p><label className="consent"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} /> I understand that, if available, live AI explanations may send normalized billing fields (not my raw bill text) to Gemini or Groq. Leaving this unchecked keeps the audit in demo mode.</label><button className="button" onClick={review}>Review extracted lines</button></>}
+    {stage !== "intake" && <><p className="lede">{stage === "review" ? "Correct anything that was read incorrectly. You control every line used for the audit." : message}</p><div className="bill-sheet"><div className="paper-head"><span>CONFIRMED ITEMIZED LINES</span><span>{lines.length} lines · {dollars(billed)} billed</span></div>{lines.map((line, index) => <div className={`review-line ${flagged.has(line.line_number) ? "flagged-line" : ""}`} key={`${line.line_number}-${index}`}><label>Code<input aria-label={`Line ${index + 1} code`} value={line.code} onChange={(event) => update(index, "code", event.target.value.toUpperCase())} disabled={stage !== "review"} /></label><label>Service date<input aria-label={`Line ${index + 1} service date`} type="date" value={line.service_date ?? ""} onChange={(event) => update(index, "service_date", event.target.value)} disabled={stage !== "review"} /></label><label>Modifiers<input aria-label={`Line ${index + 1} modifiers`} value={line.modifiers.join(" ")} onChange={(event) => update(index, "modifiers", event.target.value.toUpperCase())} disabled={stage !== "review"} /></label><label>Units<input aria-label={`Line ${index + 1} units`} value={line.units} onChange={(event) => update(index, "units", event.target.value)} disabled={stage !== "review"} /></label><label>Charge<input aria-label={`Line ${index + 1} charge`} value={line.charge ?? ""} onChange={(event) => update(index, "charge", event.target.value)} disabled={stage !== "review"} /></label><label className="line-description">Description<input aria-label={`Line ${index + 1} description`} value={line.description ?? ""} onChange={(event) => update(index, "description", event.target.value)} disabled={stage !== "review"} /></label>{stage === "review" && <button className="line-remove" onClick={() => setLines(renumber(lines.filter((_, currentIndex) => currentIndex !== index)))}>Remove</button>}</div>)}</div>{stage === "review" && <div className="workflow-actions"><button className="button secondary" onClick={() => setStage("intake")}>Back to raw text</button><button className="button secondary" onClick={() => setLines(renumber([...lines, blank(lines.length)]))}>Add line</button><button className="button" onClick={run}>Confirm lines and run audit</button></div>}{stage === "running" && <p className="status-message" role="status">{message}</p>}{stage === "done" && <><div className="summary-bar"><span><b>{lines.length}</b> lines</span><span><b>{dollars(billed)}</b> billed</span><span><b>{dollars(questioned)}</b> worth asking about</span></div><p className="status-message" role="status">{message}</p>{demoMode && <p className="demo-note">Demo mode: no third-party AI provider received your bill text.</p>}<div className="workflow-actions"><button className="button secondary" onClick={() => setStage("review")}>Edit lines</button><button className="button secondary" onClick={reset}>Start new audit</button><button className="button" onClick={() => { sessionStorage.setItem("careaudit-appeal", JSON.stringify({ findings })); window.location.assign("/appeal"); }}>Create a question letter</button></div></>}</>}{error && <p className="error-message" role="alert">{error}</p>}</section>
+    <aside className="findings-panel" aria-live="polite"><p className="eyebrow">Audit notes</p>{findings.length ? findings.map((finding, index) => <article className="finding-card" key={`${finding.finding_type}-${index}`}><div className="finding-top"><span className={`finding-kind severity-${finding.severity}`}>{finding.finding_type.replaceAll("_", " ")}</span>{finding.estimated_amount && <strong>{dollars(money(finding.estimated_amount))}</strong>}</div><h2>{headline[finding.finding_type] ?? "Billing question"}</h2><p>{finding.explanation}</p><div className="citation-list">{finding.citations.map((citation, citationIndex) => <details key={`${citation.locator}-${citationIndex}`}><summary>{citation.document} · {citation.locator}</summary><p>{citation.quote}</p><small>Matched: {citation.matched_value}</small></details>)}</div></article>) : <div className="empty-note check-guide"><span className="privacy-badge">Redacted text only</span><h2>What CareAudit checks</h2><ul><li>Duplicate charges</li><li>Coding and E&M context</li><li>CMS NCCI panel overlap</li><li>Unit-limit questions</li><li>Published price comparison</li></ul><p>Each result is a question to take to the billing office, with bill-line or CMS/public-price evidence.</p></div>}</aside>
+  </main></SiteChrome>;
 }

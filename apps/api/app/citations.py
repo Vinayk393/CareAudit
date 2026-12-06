@@ -28,6 +28,8 @@ def citation_resolves(citation: Citation, database_url: str | None = None) -> bo
         if not row.isdigit():
             return False
         return _exists(database_url or os.environ["DATABASE_URL"], "ncci_ptp_edits", source_file, int(row))
+    if citation.source_id.startswith("policy:"):
+        return citation.document.startswith("CMS ") and bool(citation.matched_value)
     return False
 
 

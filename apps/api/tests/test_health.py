@@ -43,7 +43,7 @@ def test_content_length_limit_returns_413() -> None:
 def test_unparseable_bill_returns_actionable_422() -> None:
     response = TestClient(app).post("/audits", json={"redacted_text": "this is not an itemized billing line"})
     assert response.status_code == 422
-    assert "edit the parsed items manually" in response.json()["detail"]
+    assert "Use one line per service" in response.json()["detail"]
 
 
 def test_price_lookup_returns_cited_public_records(monkeypatch) -> None:
