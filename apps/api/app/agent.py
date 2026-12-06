@@ -67,6 +67,7 @@ def build_graph() -> Any:
     graph.add_edge("verify_codes", "audit_rules")
     graph.add_edge("audit_rules", "draft_appeal")
     graph.add_edge("draft_appeal", END)
-    # Checkpoints contain only our graph primitives; do not deserialize arbitrary modules.
-    checkpoint_serde = JsonPlusSerializer(allowed_json_modules=(), allowed_msgpack_modules=())
+    # The pinned LangGraph serializer has no module allowlist API. Explicitly
+    # disabling its pickle fallback keeps checkpoints on the JSON/msgpack path.
+    checkpoint_serde = JsonPlusSerializer(pickle_fallback=False)
     return graph.compile(checkpointer=MemorySaver(serde=checkpoint_serde), interrupt_before=["verify_codes"])
