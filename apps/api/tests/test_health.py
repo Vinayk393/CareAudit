@@ -9,6 +9,15 @@ def test_health_is_pii_free() -> None:
     assert response.json() == {"status": "ok", "service": "careaudit-api"}
 
 
+def test_cors_allows_configured_local_origin() -> None:
+    response = TestClient(app).options(
+        "/audits",
+        headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"},
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+
+
 def test_audit_creation_returns_confirmation_boundary() -> None:
     response = TestClient(app).post("/audits", json={"redacted_text": "01/01/2026\n99214 1 $185.00 Office"})
     assert response.status_code == 200

@@ -2,6 +2,21 @@
 
 Deploy `apps/api` as a Render web service and `apps/web` separately. Use one API worker (`uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`): the Phase 5 session, daily LLM quota, cache, and metrics are process-local. A multi-worker deployment requires shared Redis/Postgres-backed state, deferred to the deploy phase.
 
+## Render API
+
+1. In Render, select **New → Blueprint** and connect `Vinayk393/CareAudit`; Render reads the committed `render.yaml`.
+2. Set `DATABASE_URL` to the Neon pooled connection string. Do not place that value in Git.
+3. After the Vercel project is created, set `CORS_ORIGINS=https://YOUR-VERCEL-PROJECT.vercel.app` (add `http://localhost:3000` separated by a comma if local development needs it).
+4. Leave the provider keys blank for a canned, privacy-safe demo. If live drafting is desired, enter provider keys only in Render's encrypted environment-variable interface.
+5. Deploy and copy the resulting `https://…onrender.com` API URL.
+
+## Vercel frontend
+
+1. In Vercel, choose **Add New → Project**, import `Vinayk393/CareAudit`, and set **Root Directory** to `apps/web`.
+2. Set `NEXT_PUBLIC_API_URL` to the Render API URL from the preceding section. It is intentionally browser-visible and must contain no secret.
+3. Deploy, then add the Vercel URL to Render's `CORS_ORIGINS` and redeploy the API once.
+4. Run `scripts/smoke.sh https://YOUR-RENDER-SERVICE.onrender.com`, then open the Vercel `/audit` page and run a synthetic sample audit.
+
 ## Required environment
 
 Set `DATABASE_URL`, `CORS_ORIGINS`, `TRUST_PROXY_HEADERS`, and `TRUSTED_PROXY_COUNT`. Live AI is disabled unless provider keys are configured. `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, and `DAILY_LLM_CALL_CAP` are optional server-side values and must never be exposed to the browser. A live audit also requires the API request field `acknowledged_third_party_processing=true`.
