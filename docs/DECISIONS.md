@@ -50,3 +50,7 @@ Sources: [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Groq 
 
 - Redis-backed cache/session/budget state is deferred to the deploy phase. The current in-memory interface is safe for the single-worker deployment documented in `docs/DEPLOY.md`; adding Redis now would not change the public API and is not required to finish Phase 5.
 
+## Local LoRA benchmark
+
+- Phase 7 uses `Qwen/Qwen3-4B` as an optional local benchmark base model. Its official model card and Qwen3 repository listed the weights as Apache-2.0 when checked on **2026-12-05**. The benchmark uses QLoRA on only generated synthetic extraction pairs; it does not feed the hosted demo, receive real bill text, or upload an adapter. Sources: [Qwen3-4B model card](https://huggingface.co/Qwen/Qwen3-4B) and [Qwen3 repository](https://github.com/QwenLM/Qwen3).
+

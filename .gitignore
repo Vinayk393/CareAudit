@@ -18,6 +18,8 @@ dist/
 coverage/
 data/raw/
 data/processed/
+data/generated/
+ml/outputs/
 docs/screenshots/
 eval/results/latest.json
 
