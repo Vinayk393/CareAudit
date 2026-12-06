@@ -28,6 +28,10 @@ The Phase 4 audit graph pauses for line-item confirmation before checks run. Its
 
 The hosted demo continues to use its opt-in Gemini/Groq path. A separate local-only QLoRA benchmark lives in `ml/`: it generates 3,600 reproducible synthetic bill-extraction pairs, holds out entire layouts, and saves a local adapter after a T4 GPU run. Its benchmark reports code F1, strict JSON validity, exact-code accuracy, and p50/p95 latency. Until someone runs it locally, `eval/results/lora_benchmark.json` explicitly says `not_run`—it contains no invented performance figures.
 
+## Full synthetic evaluation
+
+Run `make eval` to create `eval/results/latest.json` and `eval/REPORT.md`. The frozen, mocked suite covers 120 synthetic cases (30 clean bills plus all five finding types) across six layouts, and it never calls an LLM provider. `make eval-mock` runs the CI-safe version. The report calls out the limits of this fixture-based evaluation, including unavailable live-provider TTFT/cache measurements.
+
 ## Data and licensing guardrails
 
 The repository will use only public CMS material and selected hospital-published records. CPT is owned by the AMA; CareAudit will not redistribute a full CPT set or long descriptors. Synthetic data only is committed.
