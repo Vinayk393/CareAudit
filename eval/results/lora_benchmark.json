@@ -1,0 +1,16 @@
+{
+  "held_out_layouts": [
+    "messy_ocr",
+    "modifier"
+  ],
+  "metrics_planned": [
+    "code_f1",
+    "schema_validity",
+    "exact_code_accuracy",
+    "latency_ms"
+  ],
+  "model": "Qwen/Qwen3-4B with a local PEFT QLoRA adapter",
+  "reason": "A local GPU run is required; no benchmark figures are claimed before then.",
+  "seed": 20261205,
+  "status": "not_run"
+}
