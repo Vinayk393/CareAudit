@@ -3,10 +3,10 @@
 import json
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -44,12 +44,12 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def content_length_limit(request: Request, call_next: object) -> object:
+async def content_length_limit(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     length = request.headers.get("content-length")
     if length and int(length) > 100_000:
         from fastapi.responses import JSONResponse
         return JSONResponse(status_code=413, content={"detail": "Request body is too large. Remove non-bill content and try again."})
-    return await call_next(request)  # type: ignore[misc]
+    return await call_next(request)
 
 
 @app.get("/health")
