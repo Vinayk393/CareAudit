@@ -40,6 +40,36 @@ def test_content_length_limit_returns_413() -> None:
     assert response.status_code == 413
 
 
+def test_unparseable_bill_returns_actionable_422() -> None:
+    response = TestClient(app).post("/audits", json={"redacted_text": "this is not an itemized billing line"})
+    assert response.status_code == 422
+    assert "edit the parsed items manually" in response.json()["detail"]
+
+
+def test_price_lookup_returns_cited_public_records(monkeypatch) -> None:
+    from app import main
+
+    monkeypatch.setattr(main, "search_published_prices", lambda code, hospital: ({
+        "code": code, "hospital": hospital or "Example Hospital", "cash": "125.00",
+        "gross": "310.00", "negotiated": None, "source_file": "prices.csv", "source_row": 12,
+    },))
+    response = TestClient(main.app).get("/prices?code=99214&hospital=Example")
+    assert response.status_code == 200
+    assert response.json()["records"][0]["source_row"] == 12
+
+
+def test_price_lookup_reports_database_outage(monkeypatch) -> None:
+    from app import main
+
+    def unavailable(code: str, hospital: str | None) -> tuple[()]:
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(main, "search_published_prices", unavailable)
+    response = TestClient(main.app).get("/prices?code=99214")
+    assert response.status_code == 503
+    assert "temporarily unavailable" in response.json()["detail"]
+
+
 def test_live_provider_is_not_called_without_processing_acknowledgement(monkeypatch) -> None:
     from app.llm import MockLLMClient
     from app import main

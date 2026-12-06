@@ -16,7 +16,7 @@ LINE_PATTERNS = (
     re.compile(rf"^{CODE}(?:\s+(?P<modifier>[A-Z0-9]{{2}}))?\s+(?P<units>\d+(?:\.\d+)?)\s+{MONEY}(?:\s+(?P<description>.+))?$", re.I),
     re.compile(rf"^{CODE}\s*\|\s*(?P<description>[^|]*)\|\s*(?P<units>\d+(?:\.\d+)?)\s*\|\s*{MONEY}$", re.I),
 )
-DATE_PATTERN = re.compile(r"\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b")
+DATE_PATTERN = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b")
 
 
 class ExtractionCompleter(Protocol):
@@ -43,7 +43,7 @@ def _date(text: str) -> date | None:
     match = DATE_PATTERN.search(text)
     if not match:
         return None
-    for fmt in ("%m/%d/%Y", "%m-%d-%Y", "%m/%d/%y"):
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m-%d-%Y", "%m/%d/%y"):
         try:
             return datetime.strptime(match.group(1), fmt).date()
         except ValueError:
