@@ -1,0 +1,80 @@
+{
+  "cache_hit_rate": null,
+  "cases": 120,
+  "citation_faithfulness": {
+    "rate": 1.0,
+    "resolved_and_matched": 120,
+    "total": 120
+  },
+  "clean_cases": 30,
+  "clean_false_positive_rate": 0.0,
+  "cost_per_audit_usd": 0.0,
+  "extraction": {
+    "field_f1": 1.0,
+    "schema_validity": 1.0
+  },
+  "findings": {
+    "code_quality": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "duplicate": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "em_level_question": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "ncci_bundling": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "price_comparison": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "frozen_layouts": [
+    "itemized",
+    "table",
+    "eob",
+    "messy_ocr",
+    "compact",
+    "modifier"
+  ],
+  "latency_ms": {
+    "p50": 0.009,
+    "p95": 0.018,
+    "ttft": null
+  },
+  "limitations": [
+    "Mock-only evaluation: no live LLM call or TTFT is measured.",
+    "NCCI and price citations use frozen synthetic record fixtures; deploy validation must run against seeded public records."
+  ],
+  "retrieval": {
+    "bm25_only": {
+      "mrr": 1.0,
+      "recall_at_1": 1.0
+    },
+    "hybrid": {
+      "mrr": 1.0,
+      "recall_at_1": 1.0
+    },
+    "hybrid_rerank": {
+      "mrr": 1.0,
+      "recall_at_1": 1.0
+    },
+    "vector_only": {
+      "mrr": 0.833,
+      "recall_at_1": 0.75
+    }
+  },
+  "status": "complete",
+  "suite": "frozen-synthetic-mock"
+}
