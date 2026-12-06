@@ -1,38 +1,103 @@
 # CareAudit
 
-CareAudit helps people formulate evidence-backed questions about a **redacted** U.S. medical bill. It is not medical, legal, or financial advice and never determines what anyone owes.
+> A privacy-conscious medical-billing review tool that turns a redacted itemized bill into evidence-backed questions for a billing office.
 
-## Local start
+[**Try the live demo →**](https://care-audit-nine.vercel.app/audit) · [How it works](https://care-audit-nine.vercel.app/how-it-works) · [Price lookup](https://care-audit-nine.vercel.app/prices) · [About & privacy](https://care-audit-nine.vercel.app/about)
 
-1. Copy `.env.example` to `.env` and add only the provider credentials you choose to use.
-2. Run `docker compose up --build`.
-3. Open `http://localhost:3000`; API health is at `http://localhost:8000/health`.
+CareAudit is a portfolio project—not medical, legal, or financial advice. It does not determine what a person owes or whether a claim will be paid.
 
-The repository contains only synthetic bill examples. Locally seeded public hospital-price and CMS NCCI source files stay in ignored `data/raw/`; see `docs/DATA.md` for provenance and verification.
+## Try it in 30 seconds
 
-## Extraction privacy
+1. Open the [live audit demo](https://care-audit-nine.vercel.app/audit).
+2. Choose **Clinic & lab** under “Try a sample bill.”
+3. Leave the third-party AI processing acknowledgement unchecked to use the local, no-network demo path.
+4. Review the six extracted lines and select **Confirm lines and run audit**.
 
-Paste only a redacted bill. The deterministic extractor creates a SHA-256 source hash for correlation and never logs raw bill text. It always asks the person using CareAudit to confirm or correct extracted lines before any audit proceeds.
+The sample surfaces four distinct questions: a duplicate office visit, E&M context, overlapping metabolic panels (`80053` + `80048`), and a unit-limit question for `36415 × 3`. The demo uses only synthetic data and does not send the sample bill to an API.
 
-The PII detector is only a backstop for a raw-text fallback: it cannot reliably identify names. Never paste names or other unredacted personal information.
+## What it demonstrates
 
-## Retrieval verification
+| User need | CareAudit behavior |
+| --- | --- |
+| Understand an itemized bill | Parses editable line items: code, modifiers, units, charge, date, and description. |
+| Spot potentially questionable patterns | Checks duplicate charges, E&M context, NCCI panel overlap, unit limits, and published-price differences. |
+| Know why an item was flagged | Connects findings to bill-line evidence and CMS/public-source citations where available. |
+| Start a billing-office conversation | Produces a question-letter draft from selected findings. |
+| Avoid unnecessary transmission | Default Demo mode parses and audits in the browser, with no `/api/` request or third-party AI call. |
 
-After `make seed`, run `make index` to rebuild exact-code, PostgreSQL full-text, and pgvector retrieval indexes. Run `make eval-retrieval` for the deterministic code-query comparison; the output is written to `eval/results/retrieval.json` and `eval/results/retrieval.svg`.
+## Product flow
 
-## Audit rules
+```text
+Paste redacted bill / choose sample
+              ↓
+Confirm and edit extracted line items
+              ↓
+Run deterministic checks + source retrieval
+              ↓
+Review evidence-backed questions
+              ↓
+Create a billing-office question letter
+```
 
-The Phase 4 audit graph pauses for line-item confirmation before checks run. Its rules and evidence boundaries are documented in `docs/RULES.md`.
+## Architecture
 
-## Optional local LoRA benchmark
+```text
+Next.js 14 web portal
+  ├─ Local demo parser and deterministic demo rules
+  └─ Optional live-audit client
+          ↓
+FastAPI audit service
+  ├─ Confirmation-gated LangGraph workflow
+  ├─ Deterministic billing rules
+  ├─ CMS NCCI / hospital-price retrieval
+  ├─ Optional Gemini → Groq explanation path
+  └─ SSE progress and findings stream
+          ↓
+PostgreSQL + pgvector / Redis-capable cache
+```
 
-The hosted demo continues to use its opt-in Gemini/Groq path. A separate local-only QLoRA benchmark lives in `ml/`: it generates 3,600 reproducible synthetic bill-extraction pairs, holds out entire layouts, and saves a local adapter after a T4 GPU run. Its benchmark reports code F1, strict JSON validity, exact-code accuracy, and p50/p95 latency. Until someone runs it locally, `eval/results/lora_benchmark.json` explicitly says `not_run`—it contains no invented performance figures.
+The web application deploys on [Vercel](https://care-audit-nine.vercel.app); the API is designed for a single-worker Render deployment. See [docs/DEPLOY.md](docs/DEPLOY.md) for environment and proxy guidance.
 
-## Full synthetic evaluation
+## Safety and privacy boundaries
 
-Run `make eval` to create `eval/results/latest.json` and `eval/REPORT.md`. The frozen, mocked suite covers 120 synthetic cases (30 clean bills plus all five finding types) across six layouts, and it never calls an LLM provider. `make eval-mock` runs the CI-safe version. The report calls out the limits of this fixture-based evaluation, including unavailable live-provider TTFT/cache measurements.
+- Paste **redacted** itemized text only. File and photo uploads are intentionally not supported yet.
+- Every audit requires line-item confirmation before server-side rules run.
+- Raw bill text is not included in structured logs or metrics; the extractor uses a SHA-256 source hash for correlation.
+- Live AI processing requires an explicit acknowledgement. The system sends normalized line-item fields where possible, not raw bill text.
+- The PII detector is only a backstop and cannot reliably identify names. Do not paste names or other personal information.
+
+## Verified project signals
+
+- **51 automated API tests pass**; one external-integration test is intentionally skipped.
+- **Two one-click synthetic samples** exercise the recruiter demo path.
+- **120 synthetic evaluation cases** span six layouts; mocked evaluations do not call an LLM provider.
+- Hybrid retrieval combines exact-code, PostgreSQL full-text, and pgvector paths after local indexing.
+
+For resume-ready, repository-verified claims and limitations, see [docs/RESUME_PORTFOLIO_PACK.md](docs/RESUME_PORTFOLIO_PACK.md).
+
+## Run locally
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open `http://localhost:3000`; API health is at `http://localhost:8000/health`.
+
+Common checks:
+
+```bash
+make test
+make eval-mock
+docker compose run --rm web npm run build
+```
+
+The repository contains only synthetic bill examples. Locally seeded public hospital-price and CMS NCCI source files stay in ignored `data/raw/`; see [docs/DATA.md](docs/DATA.md) for provenance and verification.
 
 ## Data and licensing guardrails
 
-The repository will use only public CMS material and selected hospital-published records. CPT is owned by the AMA; CareAudit will not redistribute a full CPT set or long descriptors. Synthetic data only is committed.
+CareAudit uses public CMS material and selected hospital-published records. CPT is owned by the AMA; this repository does not redistribute a full CPT set or long descriptors. Synthetic data only is committed.
 
+## Optional technical exploration
+
+The local-only QLoRA benchmark in [ml/](ml/) generates 3,600 reproducible synthetic bill-extraction pairs, holds out entire layouts, and writes code F1, strict JSON validity, exact-code accuracy, and p50/p95 latency after a local T4 GPU run. It is explicitly marked `not_run` until executed—no performance figures are invented.
