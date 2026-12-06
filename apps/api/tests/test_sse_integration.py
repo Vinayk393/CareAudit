@@ -29,7 +29,7 @@ def test_confirm_streams_stages_findings_and_citations_in_order(monkeypatch) -> 
     assert findings and all(finding["citations"] for finding in findings)
     em_findings = [finding for finding in findings if finding["finding_type"] == "em_level_question"]
     assert len(em_findings) == 1
-    assert em_findings[0]["affected_line_numbers"] == [2, 3]
+    assert em_findings[0]["affected_line_numbers"] == [1, 2]
     assert names[-1] == "done"
     assert provider.prompts
 
