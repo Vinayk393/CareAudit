@@ -14,6 +14,7 @@ class StrictModel(BaseModel):
 class FindingType(str, Enum):
     DUPLICATE = "duplicate"
     NCCI_BUNDLING = "ncci_bundling"
+    UNIT_LIMIT = "unit_limit"
     PRICE_COMPARISON = "price_comparison"
     CODE_QUALITY = "code_quality"
     EM_LEVEL_QUESTION = "em_level_question"

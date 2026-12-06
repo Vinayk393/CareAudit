@@ -10,7 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from app.citations import verified_findings
 from app.code_rules import find_code_questions
 from app.price_rules import PublishedPrice, find_price_differences, published_prices_for_codes
-from app.rules import find_duplicates, find_ncci_conflicts
+from app.rules import find_duplicates, find_ncci_conflicts, find_unit_limit_questions
 from app.schemas import Bill, Finding
 
 
@@ -39,7 +39,7 @@ def audit_rules(state: AuditState) -> AuditState:
     bill = state["bill"]
     database_url = state.get("database_url") or os.getenv("DATABASE_URL")
     published = state.get("published_prices") or ()
-    findings = [*state.get("findings", ()), *find_duplicates(bill)]
+    findings = [*state.get("findings", ()), *find_duplicates(bill), *find_unit_limit_questions(bill)]
     if database_url:
         published = published or published_prices_for_codes({item.code for item in bill.line_items}, database_url)
         findings.extend(find_ncci_conflicts(bill, database_url))
