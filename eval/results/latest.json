@@ -49,8 +49,8 @@
     "modifier"
   ],
   "latency_ms": {
-    "p50": 0.009,
-    "p95": 0.018,
+    "p50": 0.01,
+    "p95": 0.046,
     "ttft": null
   },
   "limitations": [
