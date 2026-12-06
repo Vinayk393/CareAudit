@@ -40,6 +40,12 @@ def test_content_length_limit_returns_413() -> None:
     assert response.status_code == 413
 
 
+def test_unparseable_bill_returns_actionable_422() -> None:
+    response = TestClient(app).post("/audits", json={"redacted_text": "this is not an itemized billing line"})
+    assert response.status_code == 422
+    assert "edit the parsed items manually" in response.json()["detail"]
+
+
 def test_live_provider_is_not_called_without_processing_acknowledgement(monkeypatch) -> None:
     from app.llm import MockLLMClient
     from app import main

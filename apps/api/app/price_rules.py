@@ -18,6 +18,27 @@ class PublishedPrice:
     source_row: int
 
 
+def search_published_prices(code: str, hospital: str | None = None, database_url: str | None = None) -> tuple[dict[str, object], ...]:
+    """Return cited public prices for the lookup screen; never infer insurance responsibility."""
+    with psycopg.connect(database_url or os.environ["DATABASE_URL"]) as connection:
+        rows = connection.execute(
+            """SELECT p.code, h.name, p.cash, p.gross, p.negotiated, p.source_file, p.source_row
+               FROM prices AS p JOIN hospitals AS h ON h.id = p.hospital_id
+               WHERE p.code = %s
+                 AND (%s IS NULL OR LOWER(h.name) LIKE LOWER(%s))
+               ORDER BY h.name, p.source_row
+               LIMIT 100""",
+            (code.upper(), hospital, f"%{hospital}%" if hospital else None),
+        ).fetchall()
+    return tuple(
+        {
+            "code": row[0], "hospital": row[1], "cash": row[2], "gross": row[3],
+            "negotiated": row[4], "source_file": row[5], "source_row": row[6],
+        }
+        for row in rows
+    )
+
+
 def published_prices_for_codes(codes: set[str], database_url: str | None = None) -> tuple[PublishedPrice, ...]:
     if not codes:
         return ()

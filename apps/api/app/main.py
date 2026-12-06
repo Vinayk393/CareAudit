@@ -6,7 +6,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterator
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,6 +15,7 @@ from app.agent import audit_rules, draft_appeal, verify_codes
 from app.audit_logging import log_event
 from app.extraction import extract_bill
 from app.llm import LLMClient, QuotaExceeded, reference_cost_usd
+from app.price_rules import search_published_prices
 from app.privacy import normalized_prompt
 from app.runtime import AuditCache, AuditSession, DailyBudget, Metrics, RateLimiter, cache_key, client_ip
 
@@ -65,6 +66,18 @@ def metrics() -> dict[str, float | int]:
     return metric_store.snapshot()
 
 
+@app.get("/prices")
+def prices(
+    code: str = Query(min_length=4, max_length=7, pattern=r"^[A-Za-z0-9]+$"),
+    hospital: str | None = Query(default=None, max_length=160),
+) -> dict[str, object]:
+    try:
+        records = search_published_prices(code, hospital)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Published-price records are temporarily unavailable. Try again later.") from None
+    return {"records": records}
+
+
 def sse(event: str, payload: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
 
@@ -74,7 +87,10 @@ def create_audit(request: AuditRequest, http_request: Request) -> dict[str, obje
     identity = client_ip(http_request, TRUST_PROXY_HEADERS, TRUSTED_PROXY_COUNT)
     if not limiter.allow(identity):
         raise HTTPException(status_code=429, detail="Please wait before starting another audit.")
-    bill = extract_bill(request.redacted_text)
+    try:
+        bill = extract_bill(request.redacted_text)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     audit_id = str(uuid4())
     sessions[audit_id] = AuditSession(
         bill=bill,
@@ -111,8 +127,6 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
         yield sse("verifying", {"stage": "verifying"})
         log_event("stage", audit_id=audit_id, stage="verifying", elapsed_ms=0)
         verified = verify_codes({"bill": bill, "confirmed": True, "known_codes": {item.code for item in bill.line_items}})
-        for finding in verified["findings"]:
-            yield sse("finding", {"finding": finding.model_dump(mode="json")})
         metric_store.observe_stage("verifying", (time.monotonic() - last_stage) * 1000)
         last_stage = time.monotonic()
         yield sse("bundling", {"stage": "bundling"})

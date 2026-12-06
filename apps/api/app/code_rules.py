@@ -3,11 +3,12 @@
 from decimal import Decimal
 
 from app.rules import bill_citation
-from app.schemas import Bill, Finding, FindingType, Severity
+from app.schemas import Bill, BillLineItem, Finding, FindingType, Severity
 
 
 def find_code_questions(bill: Bill, known_codes: set[str]) -> tuple[Finding, ...]:
     findings: list[Finding] = []
+    em_lines: dict[str, list[BillLineItem]] = {}
     for item in bill.line_items:
         if item.code not in known_codes:
             findings.append(
@@ -23,16 +24,18 @@ def find_code_questions(bill: Bill, known_codes: set[str]) -> tuple[Finding, ...
                 )
             )
         elif item.code.startswith("99") and not item.modifiers:
-            findings.append(
-                Finding(
-                    finding_type=FindingType.EM_LEVEL_QUESTION,
-                    severity=Severity.INFO,
-                    confidence=Decimal("0.35"),
-                    affected_line_numbers=(item.line_number,),
-                    estimated_amount=None,
-                    assumption="CareAudit cannot review clinical documentation or medical necessity.",
-                    explanation="This evaluation-and-management line may be worth asking about. CareAudit cannot determine whether the documented level was appropriate.",
-                    citations=(bill_citation(bill, item.line_number, item.code),),
-                )
+            em_lines.setdefault(item.code, []).append(item)
+    for code, items in em_lines.items():
+        findings.append(
+            Finding(
+                finding_type=FindingType.EM_LEVEL_QUESTION,
+                severity=Severity.INFO,
+                confidence=Decimal("0.35"),
+                affected_line_numbers=tuple(item.line_number for item in items),
+                estimated_amount=None,
+                assumption="CareAudit cannot review clinical documentation or medical necessity.",
+                explanation=f"The evaluation-and-management code {code} may be worth asking about. CareAudit cannot determine whether the documented level was appropriate.",
+                citations=tuple(bill_citation(bill, item.line_number, code) for item in items),
             )
+        )
     return tuple(findings)
