@@ -40,9 +40,9 @@ def audit_rules(state: AuditState) -> AuditState:
     database_url = state.get("database_url") or os.getenv("DATABASE_URL")
     published = state.get("published_prices") or ()
     findings = [*state.get("findings", ()), *find_duplicates(bill), *find_unit_limit_questions(bill)]
+    findings.extend(find_ncci_conflicts(bill, database_url))
     if database_url:
         published = published or published_prices_for_codes({item.code for item in bill.line_items}, database_url)
-        findings.extend(find_ncci_conflicts(bill, database_url))
     findings.extend(find_price_differences(bill, published))
     return {"stage": "auditing", "findings": tuple(findings)}
 
