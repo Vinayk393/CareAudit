@@ -19,6 +19,38 @@ def test_rate_limiter_rejects_excess_requests() -> None:
     assert limiter.allow("127.0.0.1") is False
 
 
+def test_rate_limiter_uses_redis_counter_when_available() -> None:
+    class FakeRedis:
+        def __init__(self) -> None:
+            self.values: dict[str, int] = {}
+
+        def incr(self, key: str) -> int:
+            self.values[key] = self.values.get(key, 0) + 1
+            return self.values[key]
+
+        def expire(self, key: str, seconds: int) -> None:
+            assert seconds == 60
+
+    limiter = RateLimiter(limit=2)
+    limiter._redis = FakeRedis()
+    assert limiter.backend == "redis"
+    assert limiter.allow("safe-identity") is True
+    assert limiter.allow("safe-identity") is True
+    assert limiter.allow("safe-identity") is False
+
+
+def test_rate_limiter_falls_back_to_memory_when_redis_fails() -> None:
+    class FailingRedis:
+        def incr(self, key: str) -> int:
+            raise RuntimeError("offline")
+
+    limiter = RateLimiter(limit=1)
+    limiter._redis = FailingRedis()
+    assert limiter.allow("safe-identity") is True
+    assert limiter.backend == "memory"
+    assert limiter.allow("safe-identity") is False
+
+
 def test_cache_returns_saved_value() -> None:
     cache = AuditCache()
     cache.put("key", {"result": "safe"})

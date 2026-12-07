@@ -124,8 +124,36 @@ class RateLimiter:
     limit: int = 30
     window_seconds: int = 60
     events: dict[str, deque[float]] = field(default_factory=dict)
+    redis_url: str | None = None
+
+    def __post_init__(self) -> None:
+        self._redis: object | None = None
+        url = self.redis_url or os.getenv("REDIS_URL")
+        if not url:
+            return
+        try:
+            import redis
+            client = redis.Redis.from_url(url, socket_connect_timeout=0.25, socket_timeout=0.25)
+            client.ping()
+            self._redis = client
+        except Exception:
+            self._redis = None
+
+    @property
+    def backend(self) -> str:
+        return "redis" if self._redis is not None else "memory"
 
     def allow(self, identity: str) -> bool:
+        if self._redis is not None:
+            try:
+                bucket = int(time.time() // self.window_seconds)
+                key = f"careaudit:rate:{identity}:{bucket}"
+                count = int(self._redis.incr(key))  # type: ignore[attr-defined]
+                if count == 1:
+                    self._redis.expire(key, self.window_seconds)  # type: ignore[attr-defined]
+                return count <= self.limit
+            except Exception:
+                self._redis = None
         now = time.monotonic()
         queue = self.events.setdefault(identity, deque())
         while queue and queue[0] <= now - self.window_seconds:

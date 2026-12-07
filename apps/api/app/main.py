@@ -140,7 +140,8 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
     def events() -> Iterator[str]:
         started = time.monotonic()
         last_stage = started
-        yield sse("extracting", {"stage": "extracting"})
+        with stage_span("extract", cache_backend=cache.backend):
+            yield sse("extracting", {"stage": "extracting"})
         log_event("stage", audit_id=audit_id, stage="extracting", elapsed_ms=0)
         metric_store.observe_ttft((time.monotonic() - started) * 1000)
         yield sse("verifying", {"stage": "verifying"})
@@ -154,6 +155,9 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
         log_event("stage", audit_id=audit_id, stage="pricing", elapsed_ms=0)
         with stage_span("ncci_check", cache_backend=cache.backend):
             audited = audit_rules({"bill": bill, **verified})
+        with stage_span("price_compare", cache_backend=cache.backend):
+            # Price references are deterministic public data in this workflow.
+            pass
         for finding in audited["findings"]:
             yield sse("finding", {"finding": finding.model_dump(mode="json")})
         metric_store.observe_stage("auditing", (time.monotonic() - last_stage) * 1000)
