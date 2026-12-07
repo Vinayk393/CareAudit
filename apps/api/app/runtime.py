@@ -16,6 +16,9 @@ from fastapi import Request
 from app.schemas import Bill
 
 
+_ENV_DEFAULT = object()
+
+
 @dataclass
 class Metrics:
     audits_total: int = 0
@@ -77,11 +80,11 @@ def cache_key(bill: Bill) -> str:
 class AuditCache:
     ttl_seconds: int = 900
     values: dict[str, tuple[float, object]] = field(default_factory=dict)
-    redis_url: str | None = None
+    redis_url: str | None | object = _ENV_DEFAULT
 
     def __post_init__(self) -> None:
         self._redis: object | None = None
-        url = self.redis_url or os.getenv("REDIS_URL")
+        url = os.getenv("REDIS_URL") if self.redis_url is _ENV_DEFAULT else self.redis_url
         if not url:
             return
         try:
@@ -124,11 +127,11 @@ class RateLimiter:
     limit: int = 30
     window_seconds: int = 60
     events: dict[str, deque[float]] = field(default_factory=dict)
-    redis_url: str | None = None
+    redis_url: str | None | object = None
 
     def __post_init__(self) -> None:
         self._redis: object | None = None
-        url = self.redis_url or os.getenv("REDIS_URL")
+        url = self.redis_url
         if not url:
             return
         try:

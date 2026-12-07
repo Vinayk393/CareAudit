@@ -16,6 +16,7 @@ import requests
 TOKEN = re.compile(r"[A-Z0-9]+", re.I)
 CODE = re.compile(r"\b(?:[A-Z]\d{4}|\d{5}|\d{4}[A-Z]|[A-Z]\d{3,5})\b", re.I)
 DIMENSIONS = 64
+_ENV_DEFAULT = object()
 
 
 @dataclass(frozen=True)
@@ -68,8 +69,10 @@ def lexical_rerank(query: str, candidates: list[RetrievalResult]) -> list[Retrie
 
 
 class HybridRetriever:
-    def __init__(self, database_url: str | None = None) -> None:
-        self.database_url = database_url or os.getenv("DATABASE_URL")
+    def __init__(self, database_url: str | None | object = _ENV_DEFAULT) -> None:
+        # An explicit None means "no database" for isolated tests; omission
+        # means use the deployment environment.
+        self.database_url = os.getenv("DATABASE_URL") if database_url is _ENV_DEFAULT else database_url
 
     @property
     def available(self) -> bool:

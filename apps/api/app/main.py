@@ -30,7 +30,7 @@ class AuditRequest(BaseModel):
 
 metric_store = Metrics()
 cache = AuditCache()
-limiter = RateLimiter(limit=int(os.getenv("LIVE_AUDIT_RATE_LIMIT", "10")), window_seconds=3600)
+limiter = RateLimiter(limit=int(os.getenv("LIVE_AUDIT_RATE_LIMIT", "10")), window_seconds=3600, redis_url=os.getenv("REDIS_URL"))
 daily_budget = DailyBudget(max_calls=int(os.getenv("DAILY_LLM_CALL_CAP", "100")))
 llm_client: LLMClient = LLMClient()
 sessions: dict[str, AuditSession] = {}
