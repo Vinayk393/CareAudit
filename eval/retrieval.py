@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+import sys
 
+sys.path.insert(0, str(Path(__file__).parents[1] / "apps" / "api"))
 from app.retrieval import code_from_query, reciprocal_rank_fusion, tokens
 
 CASES = (
@@ -34,13 +36,13 @@ def score() -> dict[str, dict[str, float]]:
         for name, ranking in (("vector_only", vector), ("bm25_only", sparse), ("hybrid", hybrid), ("hybrid_rerank", reranked)):
             results[name].append(ranking.index(expected) + 1)
     return {
-        name: {"recall_at_1": round(sum(rank == 1 for rank in ranks) / len(ranks), 3), "mrr": round(sum(1 / rank for rank in ranks) / len(ranks), 3)}
+        name: {"recall_at_1": round(sum(rank == 1 for rank in ranks) / len(ranks), 3), "recall_at_5": round(sum(rank <= 5 for rank in ranks) / len(ranks), 3), "mrr": round(sum(1 / rank for rank in ranks) / len(ranks), 3)}
         for name, ranks in results.items()
     }
 
 
 def main() -> None:
-    metrics = score()
+    metrics = {"benchmark": "synthetic_retrieval_fixture", "disclaimer": "Fixture ranking comparison only; not a measured Neon or cross-encoder production benchmark.", "methods": score()}
     output = Path(__file__).with_name("results")
     output.mkdir(parents=True, exist_ok=True)
     (output / "retrieval.json").write_text(json.dumps(metrics, indent=2))
@@ -48,8 +50,8 @@ def main() -> None:
     keys = ("vector_only", "bm25_only", "hybrid", "hybrid_rerank")
     bars = "".join(
         f'<text x="20" y="{54 + index * 54}">{label}</text>'
-        f'<rect x="180" y="{36 + index * 54}" width="{int(metrics[key]["recall_at_1"] * 320)}" height="24" fill="#1976d2"/>'
-        f'<text x="510" y="{54 + index * 54}">{metrics[key]["recall_at_1"]:.1%}</text>'
+        f'<rect x="180" y="{36 + index * 54}" width="{int(metrics["methods"][key]["recall_at_1"] * 320)}" height="24" fill="#1976d2"/>'
+        f'<text x="510" y="{54 + index * 54}">{metrics["methods"][key]["recall_at_1"]:.1%}</text>'
         for index, (label, key) in enumerate(zip(labels, keys, strict=True))
     )
     (output / "retrieval.svg").write_text(
