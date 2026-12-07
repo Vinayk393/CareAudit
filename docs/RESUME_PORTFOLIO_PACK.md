@@ -5,6 +5,9 @@
 - Built a full-stack medical-billing question tool with a Next.js 14 frontend and a FastAPI/Python backend, deployed to Vercel and Render.
 - Implemented deterministic duplicate-charge, E&M-context, NCCI panel-overlap, unit-limit, price-comparison, and code-quality checks with source citations.
 - Latest local Python-suite run: **71 passing tests and 1 skipped test**. This is not a Docker or deployed-service result.
+- Docker Desktop rebuild completed on 2026-12-06; the configured `make test` container suite passed **61/61 tests**. The lower count reflects the API container's configured `tests/` suite, not the root synthetic-evaluation tests.
+- The Dockerized Next.js 14 production build completed with TypeScript validation and linting enabled, producing all seven static application routes. The frontend lockfile is committed so future `npm ci` runs are reproducible.
+- Playwright verified all six public Vercel routes at desktop and mobile widths (**12 HTTP 200 route checks**). PDF upload workflow verification remains pending until Render deploys the Phase 17 `/extract-pdf` endpoint; the currently deployed API returned HTTP 404 during this check.
 - Frozen mock evaluation includes **138 synthetic cases** and **20 generated text-based PDF fixtures**; no patient data or provider calls are used.
 - Mock-evaluation metrics: **100% extraction field F1**, **100% strict schema validity**, **0.0% clean-bill false-positive rate**, and **100% citation fixture resolution/match rate**.
 - The committed retrieval comparison reports hybrid and vector-only scores only as a **synthetic fixture ranking comparison**, not Neon, cross-encoder, or production retrieval measurements.

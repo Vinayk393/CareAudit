@@ -1,0 +1,28 @@
+import { chromium } from "playwright";
+
+const baseUrl = process.env.BASE_URL ?? "https://care-audit-nine.vercel.app";
+const browser = await chromium.launch({ headless: true });
+const results = [];
+try {
+  for (const viewport of [{ name: "desktop", width: 1280, height: 800 }, { name: "mobile", width: 375, height: 812 }]) {
+    const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height } });
+    for (const route of ["/", "/audit", "/prices", "/how-it-works", "/about", "/appeal"]) {
+      const response = await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
+      if (!response || response.status() !== 200) throw new Error(`${viewport.name} ${route} returned ${response?.status()}`);
+      results.push({ viewport: viewport.name, route, status: response.status() });
+    }
+    await page.goto(`${baseUrl}/audit`, { waitUntil: "networkidle" });
+    const pdfResponses = [];
+    page.on("response", (response) => { if (response.url().includes("extract-pdf")) pdfResponses.push({ url: response.url(), status: response.status() }); });
+    await page.getByRole("button", { name: "Load sample PDF" }).click();
+    await page.waitForTimeout(1000);
+    const confirmed = await page.locator("text=CONFIRMED ITEMIZED LINES").count() > 0;
+    results.push({ viewport: viewport.name, samplePdf: confirmed, error: confirmed ? null : await page.locator("[role=alert]").allTextContents(), pdfResponses });
+    await page.close();
+  }
+  const failures = results.filter((result) => result.samplePdf === false);
+  console.log(JSON.stringify({ status: failures.length ? "failed" : "passed", checks: results }, null, 2));
+  if (failures.length) process.exitCode = 1;
+} finally {
+  await browser.close();
+}
