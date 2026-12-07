@@ -1,0 +1,7 @@
+{
+  "benchmark": "synthetic_pdf_fixture_extraction",
+  "case_count": 20,
+  "field_f1": 1.0,
+  "schema_validity": 1.0,
+  "disclaimer": "Generated text-based fixture PDFs only; this is not a real document, OCR, or model benchmark."
+}

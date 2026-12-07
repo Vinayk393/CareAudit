@@ -2,7 +2,9 @@ from io import BytesIO
 
 import pytest
 from reportlab.pdfgen.canvas import Canvas
+from fastapi.testclient import TestClient
 
+from app.main import app
 from app.pdf_extraction import PDFExtractionError, extract_pdf_bill
 
 
@@ -42,3 +44,15 @@ def test_pdf_extraction_reports_image_only_pdf() -> None:
     contents = pdf_bytes([])
     with pytest.raises(PDFExtractionError, match="No selectable text"):
         extract_pdf_bill(contents, "application/pdf")
+
+
+def test_pdf_endpoint_returns_redacted_editable_bill() -> None:
+    response = TestClient(app).post(
+        "/extract-pdf",
+        files={"file": ("synthetic.pdf", pdf_bytes(["MRN: ABC123456", "99214 1 $185.00 Office visit"]), "application/pdf")},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["storage"] == "in_memory_only"
+    assert "ABC123456" not in payload["redacted_text"]
+    assert payload["bill"]["line_items"][0]["code"] == "99214"
