@@ -32,6 +32,9 @@ def test_confirm_streams_stages_findings_and_citations_in_order(monkeypatch) -> 
     assert em_findings[0]["affected_line_numbers"] == [1, 2]
     assert names[-1] == "done"
     assert provider.prompts
+    telemetry = events[-1][1]["telemetry"]
+    assert set(telemetry) == {"total_latency_ms", "ttft_ms", "retrieval_ms", "cache_status", "cache_backend", "token_count", "estimated_cost_usd"}
+    assert "Office" not in json.dumps(telemetry)
 
 
 def test_session_expiry_is_reported_over_http() -> None:

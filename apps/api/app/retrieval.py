@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import psycopg
+import requests
 
 
 TOKEN = re.compile(r"[A-Z0-9]+", re.I)
@@ -68,9 +69,16 @@ def lexical_rerank(query: str, candidates: list[RetrievalResult]) -> list[Retrie
 
 class HybridRetriever:
     def __init__(self, database_url: str | None = None) -> None:
-        self.database_url = database_url or os.environ["DATABASE_URL"]
+        self.database_url = database_url or os.getenv("DATABASE_URL")
+
+    @property
+    def available(self) -> bool:
+        """Tests and demo mode can run without a Neon/Postgres connection."""
+        return bool(self.database_url)
 
     def index_prices(self) -> int:
+        if not self.database_url:
+            return 0
         schema_path = os.path.join(os.path.dirname(__file__), "data", "schema.sql")
         with psycopg.connect(self.database_url) as connection:
             with open(schema_path) as schema_file:
@@ -100,6 +108,8 @@ class HybridRetriever:
             return len(rows)
 
     def search(self, query: str, limit: int = 8) -> list[RetrievalResult]:
+        if not self.database_url:
+            return []
         code = code_from_query(query)
         query_vector = vector_literal(embed(query))
         with psycopg.connect(self.database_url) as connection, connection.cursor() as cursor:
@@ -150,6 +160,32 @@ class HybridRetriever:
             for item_id in fused
         ]
         return [*ncci_results, *lexical_rerank(query, candidates)][:limit]
+
+
+class CrossEncoderReranker:
+    """Optional external cross-encoder stage; disabled without an endpoint.
+
+    The API contract keeps heavyweight model weights out of the web/API image.
+    A configured service receives only policy chunks, never bill text.
+    """
+
+    def __init__(self, endpoint: str | None = None, timeout_seconds: float = 2.0) -> None:
+        self.endpoint = endpoint or os.getenv("CROSS_ENCODER_RERANK_URL")
+        self.timeout_seconds = timeout_seconds
+
+    def rerank(self, query: str, candidates: list[RetrievalResult]) -> list[RetrievalResult]:
+        if not self.endpoint or not candidates:
+            return lexical_rerank(query, candidates)
+        response = requests.post(
+            self.endpoint,
+            json={"query": query, "documents": [candidate.content for candidate in candidates]},
+            timeout=self.timeout_seconds,
+        )
+        response.raise_for_status()
+        scores = response.json().get("scores", [])
+        if len(scores) != len(candidates):
+            raise ValueError("Cross-encoder response must include one score per candidate.")
+        return [candidate for _, candidate in sorted(zip(scores, candidates, strict=True), key=lambda pair: pair[0], reverse=True)]
 
 
 def run_index() -> None:

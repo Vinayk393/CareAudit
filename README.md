@@ -41,26 +41,23 @@ Create a billing-office question letter
 
 ## Architecture
 
-```text
-Next.js 14 web portal
-  ├─ Local demo parser and deterministic demo rules
-  └─ Optional live-audit client
-          ↓
-FastAPI audit service
-  ├─ Confirmation-gated LangGraph workflow
-  ├─ Deterministic billing rules
-  ├─ CMS NCCI / hospital-price retrieval
-  ├─ Optional Gemini → Groq explanation path
-  └─ SSE progress and findings stream
-          ↓
-PostgreSQL + pgvector / Redis-capable cache
+```mermaid
+flowchart LR
+  W[Next.js clinical portal] -->|confirmed, redacted line items| A[FastAPI audit service]
+  W -->|demo mode| D[Browser deterministic rules]
+  A --> G[Confirmation-gated workflow]
+  G --> R[CMS NCCI and price retrieval]
+  G --> L[Optional Gemini then Groq explanation]
+  A --> S[SSE findings and telemetry]
+  R --> P[(PostgreSQL + pgvector)]
+  A --> C[(Redis cache and live-provider limit)]
 ```
 
 The web application deploys on [Vercel](https://care-audit-nine.vercel.app); the API is designed for a single-worker Render deployment. See [docs/DEPLOY.md](docs/DEPLOY.md) for environment and proxy guidance.
 
 ## Safety and privacy boundaries
 
-- Paste **redacted** itemized text only. File and photo uploads are intentionally not supported yet.
+- Upload **synthetic or redacted text-based PDFs** (5 MB / 10 pages maximum) or paste redacted itemized text. PDFs are processed in memory only, pre-redacted before any model call, and never stored.
 - Every audit requires line-item confirmation before server-side rules run.
 - Raw bill text is not included in structured logs or metrics; the extractor uses a SHA-256 source hash for correlation.
 - Live AI processing requires an explicit acknowledgement. The system sends normalized line-item fields where possible, not raw bill text.
@@ -68,10 +65,10 @@ The web application deploys on [Vercel](https://care-audit-nine.vercel.app); the
 
 ## Verified project signals
 
-- **51 automated API tests pass**; one external-integration test is intentionally skipped.
+- **71 Python tests passed and one was skipped** in the latest local suite run. Build, Docker, GPU, and hosted-provider results are reported separately when actually run.
 - **Two one-click synthetic samples** exercise the recruiter demo path.
-- **120 synthetic evaluation cases** span six layouts; mocked evaluations do not call an LLM provider.
-- Hybrid retrieval combines exact-code, PostgreSQL full-text, and pgvector paths after local indexing.
+- **138 synthetic evaluation cases** and **20 generated PDF extraction fixtures** are included; mock evaluations do not call an LLM provider.
+- The three-way Base Qwen3-4B / QLoRA / hosted evaluator is committed but marked pending until GPU and provider runs occur.
 
 For resume-ready, repository-verified claims and limitations, see [docs/RESUME_PORTFOLIO_PACK.md](docs/RESUME_PORTFOLIO_PACK.md).
 
@@ -101,3 +98,11 @@ CareAudit uses public CMS material and selected hospital-published records. CPT 
 ## Optional technical exploration
 
 The local-only QLoRA benchmark in [ml/](ml/) generates 3,600 reproducible synthetic bill-extraction pairs, holds out entire layouts, and writes code F1, strict JSON validity, exact-code accuracy, and p50/p95 latency after a local T4 GPU run. It is explicitly marked `not_run` until executed—no performance figures are invented.
+
+## Design trade-offs & failure modes
+
+- Deterministic NCCI and unit checks run after editable extraction confirmation: this makes rule inputs inspectable, but it cannot recover fields a user leaves incorrect.
+- Pure vector search is weak for opaque five-digit CPT/HCPCS identifiers, so exact-code and lexical paths complement pgvector similarity.
+- PDF extraction intentionally handles selectable text only. Image-only/scanned PDFs return a clear error rather than silently performing unverified OCR.
+- Redis is used when reachable for cache and live-provider limit state; a bounded in-memory fallback keeps local demos usable but is not shared across processes.
+- Live-provider explanations are opt-in, privacy-restricted, and can fall back to deterministic demo mode for quota, rate-limit, or provider failures.

@@ -4,18 +4,18 @@
 
 - Built a full-stack medical-billing question tool with a Next.js 14 frontend and a FastAPI/Python backend, deployed to Vercel and Render.
 - Implemented deterministic duplicate-charge, E&M-context, NCCI panel-overlap, unit-limit, price-comparison, and code-quality checks with source citations.
-- Current repository test suite: **51 passing tests** (`make test`).
-- Frozen mock evaluation: **120 synthetic cases**, including **30 clean bills**, across **6 layouts**; no patient data or provider calls are used.
+- Latest local Python-suite run: **71 passing tests and 1 skipped test**. This is not a Docker or deployed-service result.
+- Frozen mock evaluation includes **138 synthetic cases** and **20 generated text-based PDF fixtures**; no patient data or provider calls are used.
 - Mock-evaluation metrics: **100% extraction field F1**, **100% strict schema validity**, **0.0% clean-bill false-positive rate**, and **100% citation fixture resolution/match rate**.
-- Retrieval benchmark: hybrid exact-code retrieval has **MRR 1.0** and **Recall@1 1.0**; vector-only baseline has **MRR 0.833** and **Recall@1 0.75**.
-- Includes a reproducible **3,600-record synthetic** QLoRA extraction-data generator (seed `20261205`) for a local Qwen3-4B PEFT adapter. The saved LoRA benchmark is explicitly **not run**; no model-quality figures are claimed.
+- The committed retrieval comparison reports hybrid and vector-only scores only as a **synthetic fixture ranking comparison**, not Neon, cross-encoder, or production retrieval measurements.
+- Includes a reproducible **3,600-record synthetic** QLoRA extraction-data generator (seed `20261205`), a PyTorch/Transformers/PEFT/TRL SFTTrainer runbook, and a three-way Base Qwen3-4B / QLoRA / hosted evaluator. GPU and hosted-model results are explicitly **pending**; no model-quality figures are claimed.
 
 ## Resume bullets
 
 - Built and deployed CareAudit, a full-stack Next.js/FastAPI patient-billing portal that converts redacted itemized bills into citation-backed questions using deterministic duplicate, price, CMS NCCI, and unit-limit checks.
 - Designed a privacy-first audit workflow with editable extraction review, PII-aware provider opt-in, SSE progress streaming, and structured logging/metrics that exclude raw bill text.
-- Developed a 120-case frozen synthetic evaluation suite spanning six document layouts; achieved 100% schema validity and extraction field F1 with a 0.0% clean-bill false-positive rate in the mock benchmark.
-- Improved opaque medical-code retrieval by combining exact-code/hybrid retrieval, reaching Recall@1 of 1.0 versus 0.75 for a vector-only baseline.
+- Developed a 138-case synthetic evaluation corpus plus 20 generated PDF fixtures, with mock-only measurements separated from future GPU and hosted-provider evaluation.
+- Designed exact-code, lexical, and pgvector retrieval paths for opaque medical billing codes, with an optional reranker interface and explicitly labeled fixture comparisons.
 
 ## ATS keywords
 
