@@ -15,19 +15,29 @@ try {
     const pdfResponses = [];
     page.on("response", (response) => { if (response.url().includes("extract-pdf")) pdfResponses.push({ url: response.url(), status: response.status() }); });
     await page.getByRole("button", { name: "Load sample PDF" }).click();
-    await page.waitForTimeout(1000);
+    await page.getByText("CONFIRMED ITEMIZED LINES").waitFor({ timeout: 15000 });
     const confirmed = await page.locator("text=CONFIRMED ITEMIZED LINES").count() > 0;
-    results.push({ viewport: viewport.name, samplePdf: confirmed, error: confirmed ? null : await page.locator("[role=alert]").allTextContents(), pdfResponses });
+    let auditTelemetry = false;
+    let appealTelemetry = false;
+    if (confirmed) {
+      await page.getByRole("button", { name: "Confirm lines and run audit" }).click();
+      await page.getByText("Audit complete").waitFor({ timeout: 15000 });
+      auditTelemetry = await page.getByText("Run Telemetry").count() > 0;
+      await page.getByRole("button", { name: "Create a question letter" }).click();
+      await page.waitForURL("**/appeal", { timeout: 15000 });
+      appealTelemetry = await page.getByText("Run Telemetry").count() > 0;
+    }
+    results.push({ viewport: viewport.name, samplePdf: confirmed, auditTelemetry, appealTelemetry, error: confirmed ? null : await page.locator("[role=alert]").allTextContents(), pdfResponses });
     await page.goto(`${baseUrl}/audit`, { waitUntil: "networkidle" });
     const uploadResponses = [];
     page.on("response", (response) => { if (response.url().includes("extract-pdf")) uploadResponses.push({ url: response.url(), status: response.status() }); });
     await page.locator('input[type="file"]').setInputFiles(process.env.SAMPLE_PDF ?? "/work/apps/web/public/samples/sample-er-bill.pdf");
-    await page.waitForTimeout(1000);
+    await page.getByText("CONFIRMED ITEMIZED LINES").waitFor({ timeout: 15000 });
     const uploaded = await page.locator("text=CONFIRMED ITEMIZED LINES").count() > 0;
     results.push({ viewport: viewport.name, directPdfUpload: uploaded, error: uploaded ? null : await page.locator("[role=alert]").allTextContents(), pdfResponses: uploadResponses });
     await page.close();
   }
-  const failures = results.filter((result) => result.samplePdf === false || result.directPdfUpload === false);
+  const failures = results.filter((result) => result.samplePdf === false || result.directPdfUpload === false || result.auditTelemetry === false || result.appealTelemetry === false);
   console.log(JSON.stringify({ status: failures.length ? "failed" : "passed", checks: results }, null, 2));
   if (failures.length) process.exitCode = 1;
 } finally {
