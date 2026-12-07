@@ -18,9 +18,16 @@ try {
     await page.waitForTimeout(1000);
     const confirmed = await page.locator("text=CONFIRMED ITEMIZED LINES").count() > 0;
     results.push({ viewport: viewport.name, samplePdf: confirmed, error: confirmed ? null : await page.locator("[role=alert]").allTextContents(), pdfResponses });
+    await page.goto(`${baseUrl}/audit`, { waitUntil: "networkidle" });
+    const uploadResponses = [];
+    page.on("response", (response) => { if (response.url().includes("extract-pdf")) uploadResponses.push({ url: response.url(), status: response.status() }); });
+    await page.locator('input[type="file"]').setInputFiles(process.env.SAMPLE_PDF ?? "/work/apps/web/public/samples/sample-er-bill.pdf");
+    await page.waitForTimeout(1000);
+    const uploaded = await page.locator("text=CONFIRMED ITEMIZED LINES").count() > 0;
+    results.push({ viewport: viewport.name, directPdfUpload: uploaded, error: uploaded ? null : await page.locator("[role=alert]").allTextContents(), pdfResponses: uploadResponses });
     await page.close();
   }
-  const failures = results.filter((result) => result.samplePdf === false);
+  const failures = results.filter((result) => result.samplePdf === false || result.directPdfUpload === false);
   console.log(JSON.stringify({ status: failures.length ? "failed" : "passed", checks: results }, null, 2));
   if (failures.length) process.exitCode = 1;
 } finally {
