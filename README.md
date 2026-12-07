@@ -8,6 +8,8 @@ CareAudit is a portfolio project—not medical, legal, or financial advice. It d
 
 ## Try it in 30 seconds
 
+![CareAudit desktop walkthrough](docs/assets/care-audit-demo.gif)
+
 1. Open the [live audit demo](https://care-audit-nine.vercel.app/audit).
 2. Choose **Clinic & lab** under “Try a sample bill.”
 3. Leave the third-party AI processing acknowledgement unchecked to use the local, no-network demo path.
@@ -68,7 +70,7 @@ The web application deploys on [Vercel](https://care-audit-nine.vercel.app); the
 - **71 Python tests passed and one was skipped** in the latest local suite run. Build, Docker, GPU, and hosted-provider results are reported separately when actually run.
 - **Two one-click synthetic samples** exercise the recruiter demo path.
 - **138 synthetic evaluation cases** and **20 generated PDF extraction fixtures** are included; mock evaluations do not call an LLM provider.
-- The three-way Base Qwen3-4B / QLoRA / hosted evaluator is committed but marked pending until GPU and provider runs occur.
+- **Kaggle T4 QLoRA benchmark (`Qwen/Qwen3-1.7B`):** Fine-tuned on 2,400 synthetic records (2 epochs, `train_loss: 0.01019`, peak VRAM `2.48 GiB`); on 1,200 held-out `messy_ocr` and `modifier` records (`batch_size=32`), improved strict JSON schema validity and code F1 from `0.0` (raw zero-shot base) to `1.0` while cutting batched p50 latency `3.36×` (`308.0 ms` → `91.68 ms`). Hosted-provider API comparisons remain pending.
 
 For resume-ready, repository-verified claims and limitations, see [docs/RESUME_PORTFOLIO_PACK.md](docs/RESUME_PORTFOLIO_PACK.md).
 
@@ -95,9 +97,16 @@ The repository contains only synthetic bill examples. Locally seeded public hosp
 
 CareAudit uses public CMS material and selected hospital-published records. CPT is owned by the AMA; this repository does not redistribute a full CPT set or long descriptors. Synthetic data only is committed.
 
-## Optional technical exploration
+## QLoRA Fine-Tuning Benchmark (Kaggle Tesla T4)
 
-The local-only QLoRA benchmark in [ml/](ml/) generates 3,600 reproducible synthetic bill-extraction pairs, holds out entire layouts, and writes code F1, strict JSON validity, exact-code accuracy, and p50/p95 latency after a local T4 GPU run. It is explicitly marked `not_run` until executed—no performance figures are invented.
+Using the 3,600-record synthetic bill-extraction generator (seed `20261205`, holding out `messy_ocr` and `modifier` layouts completely), we trained a 4-bit NF4 `PEFT/QLoRA` adapter (`SFTTrainer`, `r=16`, `alpha=32`, 2 epochs, `300` steps in `32m 45s`, `train_loss=0.01019`, peak VRAM `~2.48 GiB`) on `Qwen/Qwen3-1.7B` and evaluated `1,200` held-out examples (`batch_size=32`):
+
+| Model | Schema Validity | Code F1 | Exact-Code Acc | p50 Latency | p95 Latency |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| `Qwen/Qwen3-1.7B` (zero-shot raw prompt) | `0.0%` | `0.0` | `0.0%` | `308.0 ms/item` | `309.86 ms/item` |
+| `Qwen/Qwen3-1.7B` + QLoRA adapter | `100.0%` | `1.0` | `100.0%` | `91.68 ms/item` | `96.02 ms/item` |
+
+*Note: The zero-shot base run used a raw completion prompt (`prompt + "\n\nJSON:\n"`) without chat formatting or few-shot examples, so the untuned model spent its 160-token budget on prose/`<think>` text. Hosted-provider API runs remain pending. Full JSON outputs are in [eval/results/base_benchmark.json](eval/results/base_benchmark.json) and [eval/results/lora_benchmark.json](eval/results/lora_benchmark.json).*
 
 ## Design trade-offs & failure modes
 

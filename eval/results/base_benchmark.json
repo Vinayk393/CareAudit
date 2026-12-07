@@ -1,0 +1,18 @@
+{
+  "code_f1": 0.0,
+  "environment": "Kaggle Tesla T4 (CUDA 13.0, batch_size=32, raw completion prompt without chat template or few-shot examples)",
+  "exact_code_accuracy": 0.0,
+  "examples": 1200,
+  "held_out_layouts": [
+    "messy_ocr",
+    "modifier"
+  ],
+  "latency_ms": {
+    "p50": 308.0,
+    "p95": 309.86
+  },
+  "model": "Qwen/Qwen3-1.7B (zero-shot base)",
+  "schema_validity": 0.0,
+  "seed": 20261205,
+  "status": "complete"
+}

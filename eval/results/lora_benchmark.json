@@ -1,16 +1,18 @@
 {
+  "code_f1": 1.0,
+  "environment": "Kaggle Tesla T4 (CUDA 13.0, batch_size=32, 300/300 train steps, train_loss=0.01019, peak_vram_bytes=2662173696)",
+  "exact_code_accuracy": 1.0,
+  "examples": 1200,
   "held_out_layouts": [
     "messy_ocr",
     "modifier"
   ],
-  "metrics_planned": [
-    "code_f1",
-    "schema_validity",
-    "exact_code_accuracy",
-    "latency_ms"
-  ],
-  "model": "Qwen/Qwen3-4B with a local PEFT QLoRA adapter",
-  "reason": "A local GPU run is required; no benchmark figures are claimed before then.",
+  "latency_ms": {
+    "p50": 91.68,
+    "p95": 96.02
+  },
+  "model": "Qwen/Qwen3-1.7B + local QLoRA adapter",
+  "schema_validity": 1.0,
   "seed": 20261205,
-  "status": "not_run"
+  "status": "complete"
 }
