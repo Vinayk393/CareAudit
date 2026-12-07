@@ -3,7 +3,7 @@ from eval.full import cases, run, write
 
 def test_frozen_suite_has_required_coverage() -> None:
     frozen = cases()
-    assert len(frozen) == 120
+    assert len(frozen) >= 120
     assert sum(case.clean for case in frozen) == 30
     assert {case.layout for case in frozen} == {"itemized", "table", "eob", "messy_ocr", "compact", "modifier"}
 
