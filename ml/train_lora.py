@@ -27,6 +27,8 @@ class TrainingPlan:
     batch_size: int
     gradient_accumulation: int
     max_length: int
+    lora_r: int
+    lora_alpha: int
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -40,11 +42,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--gradient-accumulation", type=int, default=16)
     parser.add_argument("--max-length", type=int, default=768)
+    parser.add_argument("--lora-r", type=int, default=16)
+    parser.add_argument("--lora-alpha", type=int, default=32)
     return parser
 
 
 def plan_from_args(args: argparse.Namespace) -> TrainingPlan:
-    if args.epochs < 1 or args.batch_size < 1 or args.gradient_accumulation < 1 or args.max_length < 128:
+    if args.epochs < 1 or args.batch_size < 1 or args.gradient_accumulation < 1 or args.max_length < 128 or args.lora_r < 1 or args.lora_alpha < 1:
         raise ValueError("epochs, batch size, accumulation, and max length must be positive (max length >= 128)")
     if args.learning_rate <= 0:
         raise ValueError("learning rate must be positive")
@@ -61,7 +65,8 @@ def train(plan: TrainingPlan) -> None:
         import torch
         from datasets import Dataset
         from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training
-        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
+        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, TrainingArguments
+        from trl import SFTTrainer
     except ImportError as error:  # pragma: no cover - exercised in a GPU notebook
         raise SystemExit("Install ml/requirements.txt in a CUDA notebook before training.") from error
 
@@ -75,7 +80,7 @@ def train(plan: TrainingPlan) -> None:
     quantization = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)
     model = AutoModelForCausalLM.from_pretrained(plan.model, quantization_config=quantization, device_map="auto", trust_remote_code=True)
     model = prepare_model_for_kbit_training(model)
-    model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none", task_type=TaskType.CAUSAL_LM, target_modules=["q_proj", "k_proj", "v_proj", "o_proj"]))
+    model = get_peft_model(model, LoraConfig(r=plan.lora_r, lora_alpha=plan.lora_alpha, lora_dropout=0.05, bias="none", task_type=TaskType.CAUSAL_LM, target_modules=["q_proj", "k_proj", "v_proj", "o_proj"]))
 
     def tokenize(row: dict[str, str]) -> dict[str, list[int]]:
         prompt = row["prompt"] + "\n\nJSON:\n"
@@ -91,12 +96,19 @@ def train(plan: TrainingPlan) -> None:
         per_device_train_batch_size=plan.batch_size, gradient_accumulation_steps=plan.gradient_accumulation,
         fp16=True, logging_steps=10, save_strategy="epoch", report_to=[], seed=plan.seed,
     )
-    trainer = Trainer(model=model, args=arguments, train_dataset=dataset, tokenizer=tokenizer)
+    trainer = SFTTrainer(model=model, args=arguments, train_dataset=dataset, processing_class=tokenizer)
     trainer.train()
     plan.output_dir.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(plan.output_dir)
     tokenizer.save_pretrained(plan.output_dir)
     (plan.output_dir / "training_plan.json").write_text(json.dumps(asdict(plan), default=str, indent=2) + "\n")
+    metrics = {
+        "status": "complete",
+        "hyperparameters": asdict(plan),
+        "loss_history": [entry for entry in trainer.state.log_history if "loss" in entry],
+        "peak_vram_bytes": int(torch.cuda.max_memory_allocated()) if torch.cuda.is_available() else None,
+    }
+    (plan.output_dir / "training_metrics.json").write_text(json.dumps(metrics, default=str, indent=2) + "\n")
 
 
 def main() -> None:

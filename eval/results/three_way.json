@@ -1,0 +1,30 @@
+{
+  "benchmark": "three_way_extraction",
+  "corpora": {
+    "pdf_fixture_cases": 20,
+    "synthetic_cases": 138
+  },
+  "disclaimer": "No GPU or hosted-provider benchmark was run. PDF fixtures are synthetic text-based extraction fixtures, not OCR or real-bill results.",
+  "metrics_planned": [
+    "schema_validity",
+    "extraction_field_f1",
+    "clean_bill_false_positive_rate",
+    "latency_ms_p50",
+    "latency_ms_p95"
+  ],
+  "models": {
+    "base_qwen3_4b": {
+      "metrics": null,
+      "status": "pending"
+    },
+    "hosted_api_baseline": {
+      "metrics": null,
+      "status": "pending"
+    },
+    "qwen3_4b_lora": {
+      "metrics": null,
+      "status": "pending"
+    }
+  },
+  "status": "pending_model_runs"
+}
