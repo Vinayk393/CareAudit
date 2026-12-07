@@ -6,7 +6,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterator
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +17,7 @@ from app.extraction import extract_bill
 from app.llm import LLMClient, QuotaExceeded, reference_cost_usd
 from app.price_rules import search_published_prices
 from app.privacy import normalized_prompt
+from app.pdf_extraction import MAX_PDF_BYTES, PDFExtractionError, extract_pdf_bill
 from app.runtime import AuditCache, AuditSession, DailyBudget, Metrics, RateLimiter, cache_key, client_ip
 
 
@@ -48,7 +49,8 @@ app.add_middleware(
 @app.middleware("http")
 async def content_length_limit(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     length = request.headers.get("content-length")
-    if length and int(length) > 100_000:
+    max_length = MAX_PDF_BYTES if request.url.path == "/extract-pdf" else 100_000
+    if length and int(length) > max_length:
         from fastapi.responses import JSONResponse
         return JSONResponse(status_code=413, content={"detail": "Request body is too large. Remove non-bill content and try again."})
     return await call_next(request)
@@ -64,6 +66,22 @@ def health() -> dict[str, str]:
 def metrics() -> dict[str, float | int]:
     """Placeholder for the public, PII-free metrics surface."""
     return metric_store.snapshot()
+
+
+@app.post("/extract-pdf")
+async def extract_pdf(file: UploadFile = File(...)) -> dict[str, object]:
+    """Extract a synthetic/redacted itemized bill without persisting its PDF bytes."""
+    contents = await file.read(MAX_PDF_BYTES + 1)
+    try:
+        redacted_text, bill = extract_pdf_bill(contents, file.content_type)
+    except PDFExtractionError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {
+        "redacted_text": redacted_text,
+        "bill": bill.model_dump(mode="json"),
+        "storage": "in_memory_only",
+        "needs_confirmation": True,
+    }
 
 
 @app.get("/prices")
