@@ -1,9 +1,11 @@
 """PII-safe in-process runtime helpers for the public API."""
 
 import hashlib
+import json
 import statistics
 import time
 import ipaddress
+import os
 from datetime import UTC, datetime
 from collections import deque
 from dataclasses import dataclass, field
@@ -75,8 +77,32 @@ def cache_key(bill: Bill) -> str:
 class AuditCache:
     ttl_seconds: int = 900
     values: dict[str, tuple[float, object]] = field(default_factory=dict)
+    redis_url: str | None = None
+
+    def __post_init__(self) -> None:
+        self._redis: object | None = None
+        url = self.redis_url or os.getenv("REDIS_URL")
+        if not url:
+            return
+        try:
+            import redis
+            client = redis.Redis.from_url(url, socket_connect_timeout=0.25, socket_timeout=0.25)
+            client.ping()
+            self._redis = client
+        except Exception:
+            self._redis = None
+
+    @property
+    def backend(self) -> str:
+        return "redis" if self._redis is not None else "memory"
 
     def get(self, key: str) -> object | None:
+        if self._redis is not None:
+            try:
+                value = self._redis.get(f"careaudit:{key}")  # type: ignore[attr-defined]
+                return json.loads(value) if value else None
+            except Exception:
+                self._redis = None
         cached = self.values.get(key)
         if cached is None or cached[0] < time.monotonic():
             self.values.pop(key, None)
@@ -84,6 +110,12 @@ class AuditCache:
         return cached[1]
 
     def put(self, key: str, value: object) -> None:
+        if self._redis is not None:
+            try:
+                self._redis.setex(f"careaudit:{key}", self.ttl_seconds, json.dumps(value, default=str))  # type: ignore[attr-defined]
+                return
+            except Exception:
+                self._redis = None
         self.values[key] = (time.monotonic() + self.ttl_seconds, value)
 
 

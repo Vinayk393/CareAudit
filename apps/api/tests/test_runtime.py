@@ -25,6 +25,13 @@ def test_cache_returns_saved_value() -> None:
     assert cache.get("key") == {"result": "safe"}
 
 
+def test_cache_falls_back_to_memory_without_redis() -> None:
+    cache = AuditCache(redis_url=None)
+    assert cache.backend == "memory"
+    cache.put("fixture", {"result": "safe"})
+    assert cache.get("fixture") == {"result": "safe"}
+
+
 def test_session_reports_expiry() -> None:
     bill = Bill(line_items=(BillLineItem(line_number=1, code="99214"),), source_hash="f" * 64, extraction_complete=True)
     assert AuditSession(bill=bill, expires_at=0).expired() is True
