@@ -37,6 +37,26 @@ def test_confirm_streams_stages_findings_and_citations_in_order(monkeypatch) -> 
     assert "Office" not in json.dumps(telemetry)
 
 
+def test_confirm_short_circuits_on_cache_hit(monkeypatch) -> None:
+    from app.runtime import AuditCache
+
+    provider = MockLLMClient()
+    monkeypatch.setattr(main, "llm_client", provider)
+    monkeypatch.setattr(main, "daily_budget", DailyBudget(max_calls=10))
+    monkeypatch.setattr(main, "cache", AuditCache(redis_url=None))
+    client = TestClient(main.app)
+    payload = {"redacted_text": "02/14/2026\n99285 1 $2450.00 ER\n99285 1 $2450.00 ER", "acknowledged_third_party_processing": True}
+    first_id = client.post("/audits", json=payload).json()["audit_id"]
+    first_events = _events(client.post(f"/audits/{first_id}/confirm").text)
+    assert first_events[-1][1]["telemetry"]["cache_status"] == "MISS"
+    assert len(provider.prompts) == 1
+
+    second_id = client.post("/audits", json=payload).json()["audit_id"]
+    second_events = _events(client.post(f"/audits/{second_id}/confirm").text)
+    assert second_events[-1][1]["telemetry"]["cache_status"] == "HIT"
+    assert len(provider.prompts) == 1
+
+
 def test_session_expiry_is_reported_over_http() -> None:
     client = TestClient(main.app)
     created = client.post("/audits", json={"redacted_text": "99214 1 $185.00 Office"})

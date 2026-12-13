@@ -73,10 +73,13 @@ def metrics() -> dict[str, float | int]:
 async def extract_pdf(file: UploadFile = File(...)) -> dict[str, object]:
     """Extract a synthetic/redacted itemized bill without persisting its PDF bytes."""
     contents = await file.read(MAX_PDF_BYTES + 1)
+    started = time.monotonic()
     try:
-        redacted_text, bill = extract_pdf_bill(contents, file.content_type)
+        with stage_span("pdf_extraction"):
+            redacted_text, bill = extract_pdf_bill(contents, file.content_type)
     except PDFExtractionError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    metric_store.observe_stage("pdf_extraction", (time.monotonic() - started) * 1000)
     return {
         "redacted_text": redacted_text,
         "bill": bill.model_dump(mode="json"),
@@ -106,10 +109,13 @@ def create_audit(request: AuditRequest, http_request: Request) -> dict[str, obje
     identity = client_ip(http_request, TRUST_PROXY_HEADERS, TRUSTED_PROXY_COUNT)
     if request.acknowledged_third_party_processing and not limiter.allow(identity):
         raise HTTPException(status_code=429, detail="Please wait before starting another audit.")
+    started_extract = time.monotonic()
     try:
-        bill = extract_bill(request.redacted_text)
+        with stage_span("pii_redaction"):
+            bill = extract_bill(request.redacted_text)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    metric_store.observe_stage("pii_redaction", (time.monotonic() - started_extract) * 1000)
     audit_id = str(uuid4())
     sessions[audit_id] = AuditSession(
         bill=bill,
@@ -140,15 +146,48 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
     def events() -> Iterator[str]:
         started = time.monotonic()
         last_stage = started
+        key = f"{cache_key(bill)}:{'live' if session.acknowledged_third_party_processing else 'demo'}"
+        cached = cache.get(key)
         with stage_span("extract", cache_backend=cache.backend):
             yield sse("extracting", {"stage": "extracting"})
         log_event("stage", audit_id=audit_id, stage="extracting", elapsed_ms=0)
         metric_store.observe_ttft((time.monotonic() - started) * 1000)
+        if isinstance(cached, dict) and "findings" in cached and "draft" in cached:
+            cache_status = "HIT"
+            metric_store.cache_hits_total += 1
+            findings_payload = cached["findings"]
+            draft_text = cached["draft"]
+            demo_reason = cached.get("demo_reason")
+            yield sse("verifying", {"stage": "verifying"})
+            yield sse("bundling", {"stage": "bundling"})
+            yield sse("pricing", {"stage": "pricing"})
+            if isinstance(findings_payload, list):
+                for finding_item in findings_payload:
+                    yield sse("finding", {"finding": finding_item})
+            yield sse("drafting", {"stage": "drafting"})
+            if demo_reason:
+                yield sse("demo_mode", {"demo_mode": True, "reason": demo_reason})
+            metric_store.stages_total += 5
+            total_ms = (time.monotonic() - started) * 1000
+            metric_store.observe_latency(total_ms)
+            log_event("audit_complete", audit_id=audit_id, finding_count=len(findings_payload) if isinstance(findings_payload, list) else 0, demo_mode=demo_reason is not None, elapsed_ms=total_ms)
+            yield sse("done", {
+                "stage": "done",
+                "findings": findings_payload,
+                "draft": draft_text,
+                "demo_mode": demo_reason is not None,
+                "demo_reason": demo_reason,
+                "telemetry": {"total_latency_ms": round(total_ms, 2), "ttft_ms": round(metric_store.ttft_ms[-1], 2) if metric_store.ttft_ms else 0.0, "retrieval_ms": 0.0, "cache_status": cache_status, "cache_backend": cache.backend, "token_count": metric_store.input_tokens_total + metric_store.output_tokens_total, "estimated_cost_usd": round(metric_store.cost_usd_total, 8)},
+            })
+            return
+
         yield sse("verifying", {"stage": "verifying"})
         log_event("stage", audit_id=audit_id, stage="verifying", elapsed_ms=0)
         with stage_span("retrieve", cache_backend=cache.backend):
             verified = verify_codes({"bill": bill, "confirmed": True, "known_codes": {item.code for item in bill.line_items}})
-        metric_store.observe_stage("verifying", (time.monotonic() - last_stage) * 1000)
+        verifying_ms = (time.monotonic() - last_stage) * 1000
+        metric_store.observe_stage("verifying", verifying_ms)
+        metric_store.observe_stage("retrieval", verifying_ms)
         last_stage = time.monotonic()
         yield sse("bundling", {"stage": "bundling"})
         yield sse("pricing", {"stage": "pricing"})
@@ -166,36 +205,36 @@ def confirm_audit(audit_id: str) -> StreamingResponse:
         log_event("stage", audit_id=audit_id, stage="drafting", elapsed_ms=0)
         with stage_span("appeal_draft", cache_backend=cache.backend):
             complete = draft_appeal(audited)
-        demo_reason: str | None = None
+        demo_reason = None
         if not session.acknowledged_third_party_processing:
             demo_reason = "Live AI was not used because third-party processing was not acknowledged."
         elif not daily_budget.allow():
             demo_reason = "Live AI quota is unavailable today; this is a canned demo audit."
         else:
+            llm_started = time.monotonic()
             try:
-                live_response = llm_client.draft(normalized_prompt(bill))
+                with stage_span("llm_inference", cache_backend=cache.backend):
+                    live_response = llm_client.draft(normalized_prompt(bill))
                 complete["draft"] = live_response.text
                 metric_store.input_tokens_total += live_response.input_tokens
                 metric_store.output_tokens_total += live_response.output_tokens
                 metric_store.cost_usd_total += reference_cost_usd(live_response)
             except QuotaExceeded:
                 demo_reason = "Live AI quota is unavailable; this is a canned demo audit."
+            metric_store.observe_stage("llm_inference", (time.monotonic() - llm_started) * 1000)
         metric_store.observe_stage("drafting", (time.monotonic() - last_stage) * 1000)
         if demo_reason:
             yield sse("demo_mode", {"demo_mode": True, "reason": demo_reason})
-        key = cache_key(bill)
-        cache_status = "HIT" if cache.get(key) is not None else "MISS"
-        if cache_status == "HIT":
-            metric_store.cache_hits_total += 1
-        else:
-            cache.put(key, complete)
+        cache_status = "MISS"
+        findings_payload = [item.model_dump(mode="json") for item in complete["findings"]]
+        cache.put(key, {"findings": findings_payload, "draft": complete["draft"], "demo_reason": demo_reason})
         metric_store.stages_total += 5
         metric_store.observe_latency((time.monotonic() - started) * 1000)
         log_event("audit_complete", audit_id=audit_id, finding_count=len(complete["findings"]), demo_mode=demo_reason is not None, elapsed_ms=(time.monotonic() - started) * 1000)
         total_ms = (time.monotonic() - started) * 1000
         yield sse("done", {
             "stage": "done",
-            "findings": [item.model_dump(mode="json") for item in complete["findings"]],
+            "findings": findings_payload,
             "draft": complete["draft"],
             "demo_mode": demo_reason is not None,
             "demo_reason": demo_reason,

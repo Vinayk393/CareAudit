@@ -1,0 +1,43 @@
+{
+  "environment": "Docker Compose API + Redis (redis)",
+  "cache_benchmark": {
+    "backend": "redis",
+    "total_requests": 120,
+    "hits": 100,
+    "misses": 20,
+    "hit_rate_pct": 83.33,
+    "hit_p50_ms": 5.6,
+    "hit_p95_ms": 11.32,
+    "miss_p50_ms": 37.12,
+    "miss_p95_ms": 47.26,
+    "ttft_p50_ms": 0.61,
+    "ttft_p95_ms": 1.37
+  },
+  "rate_limit_benchmark": {
+    "backend": "redis",
+    "limit_per_window": 30,
+    "window_seconds": 60,
+    "sustained_requests": 30,
+    "sustained_200": 30,
+    "sustained_429": 0,
+    "burst_requests": 20,
+    "burst_200": 0,
+    "burst_429": 20,
+    "sustained_rps": 264.5,
+    "reject_429_p95_ms": 2.25
+  },
+  "otel_stage_breakdown_ms": {
+    "pdf_extraction_p50": 4.94,
+    "pdf_extraction_p95": 6.34,
+    "pii_redaction_p50": 0.17,
+    "pii_redaction_p95": 0.34,
+    "retrieval_p50": 0.95,
+    "retrieval_p95": 1.84,
+    "auditing_p50": 22.58,
+    "auditing_p95": 29.37,
+    "drafting_p50": 8.42,
+    "drafting_p95": 10.71,
+    "ttft_p50": 0.61
+  },
+  "trace_diagnosed_bottleneck": "Pre-fix trace inspection showed cache.get() in confirm_audit ran after verify_codes, audit_rules, and llm_client.draft, so cache hits still paid full pipeline latency. Short-circuiting confirm_audit on cache HIT eliminated redundant retrieval and LLM calls."
+}
