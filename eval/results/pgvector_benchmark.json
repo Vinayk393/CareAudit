@@ -1,0 +1,22 @@
+{
+  "environment": "Docker pgvector/pgvector:pg16",
+  "rows": 10000,
+  "dimensions": 384,
+  "queries": 20,
+  "before_index": {
+    "plan": "Limit -> Sort",
+    "p50_ms": 4.796,
+    "p95_ms": 5.15
+  },
+  "ivfflat_lists_100": {
+    "plan": "Limit -> Index Scan",
+    "p50_ms": 0.061,
+    "p95_ms": 0.077
+  },
+  "hnsw": {
+    "plan": "Limit -> Index Scan",
+    "p50_ms": 1.085,
+    "p95_ms": 1.747
+  },
+  "hnsw_speedup_p50": 4.42
+}
